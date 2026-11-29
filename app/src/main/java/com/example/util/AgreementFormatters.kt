@@ -1,6 +1,7 @@
 package com.example.util
 
-import com.example.data.AgreementEntity
+import com.example.data.ContractRecord
+import com.example.data.ContractStatus
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -48,20 +49,40 @@ object AgreementFormatters {
         }
     }
 
-    fun buildShareText(item: AgreementEntity): String {
+    fun buildInviteShareText(contract: ContractRecord): String {
         return listOfNotNull(
-            "اتفاق: ${item.title}",
-            item.person.takeIf { it.isNotBlank() }?.let { "مع: $it" },
-            item.category.takeIf { it.isNotBlank() }?.let { "النوع: $it" },
-            item.details.takeIf { it.isNotBlank() }?.let { "التفاصيل: $it" },
-            item.dueDate?.takeIf { it.isNotBlank() }?.let {
-                val formatted = formatDate(it)
-                if (formatted.isNotEmpty()) "الموعد: $formatted" else null
+            "دعوة لمراجعة وتوقيع عقد على «اتفقنا»",
+            "العنوان: ${contract.title}",
+            "النوع: ${contract.typeEnum.displayLabel}",
+            "المنشئ: ${contract.creatorName}",
+            contract.amount?.let { "المبلغ: ${formatAmount(it)} ${contract.currency}" },
+            contract.dueDate?.takeIf { it.isNotBlank() }?.let {
+                val f = formatDate(it)
+                if (f.isNotEmpty()) "الموعد: $f" else null
             },
-            item.amount?.let { "المبلغ: ${formatAmount(it)} جنيه" },
-            "الحالة: ${if (item.completed) "مكتمل" else "قيد المتابعة"}",
             "",
-            "تم إعداد هذا الملخص باستخدام «اتفقنا» — للتنظيم والتذكير فقط، وليس مستندًا قانونيًا."
+            "كود الدعوة السري للانضمام: ${contract.inviteCode}",
+            "افتح تطبيق «اتفقنا» -> اختر «انضمام بكود دعوة» -> أدخل الكود أعلاه للمراجعة والتوقيع الرقمي."
+        ).joinToString("\n")
+    }
+
+    fun buildSummaryShareText(contract: ContractRecord): String {
+        return listOfNotNull(
+            "${contract.typeEnum.displayLabel}: ${contract.title}",
+            "المنشئ: ${contract.creatorName}",
+            contract.invitedPartyName.takeIf { it.isNotBlank() }?.let { "الطرف المدعو: $it" },
+            contract.terms.takeIf { it.isNotBlank() }?.let { "البنود: $it" },
+            contract.dueDate?.takeIf { it.isNotBlank() }?.let {
+                val f = formatDate(it)
+                if (f.isNotEmpty()) "الموعد: $f" else null
+            },
+            contract.amount?.let { "المبلغ: ${formatAmount(it)} ${contract.currency}" },
+            "الحالة: ${contract.statusEnum.displayLabel}",
+            "التوقيعات المسجلة: ${contract.signatureCount}",
+            "البصمة الرقمية (SHA-256): ${contract.snapshotHash.take(24)}...",
+            if (contract.statusEnum != ContractStatus.COMPLETED) "كود الدعوة: ${contract.inviteCode}" else null,
+            "",
+            "تم إعداد هذا الملخص باستخدام «اتفقنا» — أرشيف موثق لتنظيم الاتفاقات وليس مستندًا قانونيًا رسميًا."
         ).joinToString("\n")
     }
 }

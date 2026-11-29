@@ -2,97 +2,90 @@
     <string name="app_name">اتفقنا</string>
     <string name="brand_mark_letter">و</string>
     <string name="brand_dot">.</string>
-    <string name="local_storage_label">بياناتك محفوظة على جهازك</string>
+    <string name="local_storage_label">أرشيف موثق ومزامن</string>
     <string name="enable_reminders">تفعيل التنبيهات</string>
     <string name="hero_eyebrow">خليكوا على نفس الصفحة</string>
     <string name="hero_title_line_1">الاتفاق الواضح</string>
     <string name="hero_title_line_2_prefix">يريّح </string>
     <string name="hero_title_line_2_accent">الكل.</string>
-    <string name="hero_subtitle">سجّلوا التفاصيل المهمة، تابعوا المواعيد، وشاركوا ملخص الاتفاق في ثوانٍ. بدون تعقيد أو أوراق.</string>
-    <string name="hero_cta">سجّل اتفاق جديد</string>
+    <string name="hero_subtitle">سجّلوا العقود والكمبيالات، ادعوا الطرف الآخر للتوقيع الرقمي، وصوّروا المستندات في أرشيف زمني موثق.</string>
+    <string name="hero_cta">سجّل عقد أو اتفاق</string>
+    <string name="join_contract_cta">انضمام بكود دعوة</string>
     <string name="hero_art_badge">متفقين!</string>
 
-    <string name="stat_total">كل الاتفاقات</string>
+    <string name="stat_total">كل العقود</string>
     <string name="stat_upcoming">مواعيد قريبة</string>
-    <string name="stat_completed">اتفاقات مكتملة</string>
+    <string name="stat_completed">عقود مكتملة</string>
 
-    <string name="section_eyebrow">مساحتك الخاصة</string>
-    <string name="section_title">اتفاقاتك</string>
-    <string name="search_placeholder">دوّر على اتفاق...</string>
-    <string name="search_cd">ابحث في الاتفاقات</string>
+    <string name="section_eyebrow">أرشيفك الموثق</string>
+    <string name="section_title">العقود والاتفاقات</string>
+    <string name="search_placeholder">ابحث بالعنوان، الطرف، أو كود الدعوة...</string>
+    <string name="search_cd">ابحث في العقود</string>
     <string name="filter_all">الكل</string>
-    <string name="filter_active">قيد المتابعة</string>
-    <string name="filter_completed">مكتملة</string>
+    <string name="filter_draft">مسودة</string>
+    <string name="filter_pending">بانتظار الموافقات</string>
+    <string name="filter_signed">موقع</string>
+    <string name="filter_completed">مكتمل</string>
 
-    <string name="empty_title">لسه مفيش اتفاقات</string>
-    <string name="empty_subtitle">ابدأ بتسجيل أول اتفاق، وخلي التفاصيل المهمة في مكان واحد.</string>
-    <string name="empty_cta">سجّل أول اتفاق</string>
+    <string name="empty_title">لسه مفيش عقود أو اتفاقات</string>
+    <string name="empty_subtitle">ابدأ بإنشاء عقد أو كمبيالة، أو انضم لعقد بكود الدعوة من الطرف الآخر.</string>
+    <string name="empty_cta">أنشئ أول عقد</string>
 
     <string name="no_results_title">مفيش نتائج</string>
     <string name="no_results_subtitle">جرّب كلمة بحث تانية أو غيّر الفلتر.</string>
 
-    <string name="status_completed">مكتمل</string>
-    <string name="status_active">قيد المتابعة</string>
     <string name="action_share">مشاركة</string>
     <string name="action_edit">تعديل</string>
-    <string name="action_complete">إكمال</string>
-    <string name="action_reopen">إعادة فتح</string>
     <string name="action_delete">حذف</string>
     <string name="currency_egp">جنيه</string>
 
-    <string name="form_eyebrow">خطوة بسيطة</string>
-    <string name="form_title_new">اتفاق جديد</string>
-    <string name="form_title_edit">تعديل الاتفاق</string>
-    <string name="form_intro">اكتبوا الأساسيات، والباقي هيفضل واضح قدامكم.</string>
-    <string name="field_title">عنوان الاتفاق</string>
-    <string name="field_title_placeholder">مثال: استعارة كاميرا</string>
-    <string name="field_person">مع مين؟</string>
-    <string name="field_person_placeholder">الاسم (اختياري)</string>
-    <string name="field_category">نوع الاتفاق</string>
-    <string name="field_details">التفاصيل</string>
-    <string name="field_details_placeholder">إيه اللي اتفقتوا عليه؟ اكتب التفاصيل المهمة...</string>
-    <string name="field_due_date">الموعد</string>
+    <string name="form_eyebrow">إنشاء مستند جديد</string>
+    <string name="form_title_new">عقد أو اتفاق جديد</string>
+    <string name="form_title_edit">تعديل المسودة</string>
+    <string name="form_intro">اختر القالب المناسب، واكتب التفاصيل، ثم ادعُ الطرف الآخر للمراجعة والتوقيع.</string>
+    <string name="field_template">نوع العقد / القالب</string>
+    <string name="field_title">عنوان العقد <span>*</span></string>
+    <string name="field_title_placeholder">مثال: كمبيالة سداد سلفة</string>
+    <string name="field_person">الطرف الآخر (الاسم)</string>
+    <string name="field_person_placeholder">اسم الطرف الآخر (اختياري)</string>
+    <string name="field_contact">وسيلة التواصل (واتساب/بريد)</string>
+    <string name="field_contact_placeholder">هاتف أو بريد إلكتروني (اختياري)</string>
+    <string name="field_details">البنود والشروط</string>
+    <string name="field_details_placeholder">اكتب بنود الاتفاق والتفاصيل المهمة...</string>
+    <string name="field_due_date">موعد السداد / التنفيذ</string>
     <string name="field_due_date_placeholder">اختر تاريخ</string>
     <string name="field_amount">المبلغ</string>
     <string name="optional_label">اختياري</string>
-    <string name="submit_save">حفظ الاتفاق</string>
+    <string name="submit_save">حفظ وإنشاء دعوة</string>
     <string name="submit_update">حفظ التعديلات</string>
     <string name="cancel_button">إلغاء</string>
     <string name="clear_date">مسح التاريخ</string>
-    <string name="privacy_note">اتفاقاتك على جهازك فقط، ومش بتتبعت لأي سيرفر.</string>
+    <string name="privacy_note">كل عقد يحمل بصمة رقمية SHA-256 وسجل تدقيق زمني يمنع التعديل بعد التوقيع.</string>
 
-    <string name="error_title_required">اكتب عنوان الاتفاق الأول.</string>
+    <string name="error_title_required">اكتب عنوان العقد الأول.</string>
     <string name="error_amount_negative">المبلغ لازم يكون صفر أو أكتر.</string>
 
-    <string name="toast_saved">اتحفظ الاتفاق ✓</string>
-    <string name="toast_updated">تم تحديث الاتفاق ✓</string>
-    <string name="toast_completed">اتسجل الاتفاق كمكتمل ✓</string>
-    <string name="toast_reopened">رجّعنا الاتفاق للمتابعة</string>
-    <string name="toast_deleted">تم حذف الاتفاق</string>
     <string name="toast_reminders_enabled">التنبيهات اتفعلت على الجهاز ده.</string>
     <string name="toast_reminders_denied">التنبيهات مش مفعّلة. تقدر تفعّلها من إعدادات الجهاز.</string>
 
-    <string name="delete_dialog_title">حذف الاتفاق</string>
+    <string name="delete_dialog_title">حذف المسودة</string>
     <string name="delete_dialog_confirm">حذف</string>
     <string name="delete_dialog_cancel">إلغاء</string>
 
     <string name="disclaimer_prefix">ملاحظة:</string>
-    <string name="disclaimer_body">«اتفقنا» أداة لتنظيم التفاصيل والتذكير فقط، وليست عقدًا قانونيًا أو بديلًا عن الاستشارة المتخصصة.</string>
-    <string name="footer_tagline">خلي الأمور واضحة وبسيطة.</string>
-    <string name="footer_made_with">صُنع بحُب ♥</string>
-    <string name="verification_demo_link">نموذج التحقق التوضيحي</string>
+    <string name="disclaimer_body">«اتفقنا» أرشيف موثق لتنظيم العقود والكمبيالات وسجلات الموافقة، ولا يُغني عن التوثيق القانوني الرسمي أو الاستشارة المختصة.</string>
+    <string name="footer_tagline">خلي الأمور واضحة وموثقة.</string>
 
-    <string name="verification_back">العودة للاتفاقات</string>
-    <string name="verification_eyebrow">نموذج توضيحي فقط</string>
-    <string name="verification_title">التحقق من الطرف</string>
-    <string name="verification_intro">تعرف على الخطوات التي قد تستخدمها خدمة تحقق معتمدة قبل توقيع اتفاق. هذه الصفحة لا تنفّذ تحققًا حقيقيًا.</string>
-    <string name="verification_notice_title">تنبيه مهم:</string>
-    <string name="verification_notice_body">لا تفتح هذه الصفحة الكاميرا أو الملفات، ولا تطلب رقم هوية، ولا ترفع أو تحفظ صورًا أو بيانات شخصية. النتيجة التجريبية ليست إثبات هوية أو توثيقًا قانونيًا.</string>
-    <string name="verification_status_idle">الحالة: لم يبدأ التحقق — لا توجد بيانات محفوظة.</string>
-    <string name="verification_status_demo">الحالة: عرض توضيحي فقط — لم يتم التحقق من أي شخص.</string>
-    <string name="verification_result_demo">هذه نتيجة افتراضية للشرح، ولا تثبت الهوية أو التوقيع.</string>
-    <string name="verification_btn_demo">عرض حالة تجريبية</string>
-    <string name="verification_btn_reset">إعادة الحالة</string>
-    <string name="verification_smallprint">الأزرار تغيّر النص الظاهر على هذه الصفحة فقط. لا يتم إرسال أي شيء إلى خادم أو حفظه على الجهاز.</string>
-    <string name="verification_footer">اتفقنا — أداة تنظيم اتفاقات، وليست خدمة تحقق أو استشارات قانونية.</string>
+    <string name="auth_title">أهلاً بك في أرشيف اتفقنا</string>
+    <string name="auth_subtitle">سجّل دخولك بحساب Google لإثبات هوية الأطراف، توقيع العقود رقميًا، وحفظ مستنداتك في سحابة آمنة.</string>
+    <string name="auth_sign_in_google">تسجيل الدخول بحساب Google</string>
+    <string name="auth_feature_1">دعوات سرية لإثبات موافقة وتوقيع جميع الأطراف</string>
+    <string name="auth_feature_2">تصوير المستندات والكمبيالات وبصمة SHA-256 ضد التلاعب</string>
+    <string name="auth_feature_3">توثيق الهوية والسيلفي الحيّ على جهازك بخصوصية تامة</string>
+    <string name="sign_out">تسجيل الخروج</string>
+
+    <string name="identity_verify_nav">توثيق الهاتف والهوية</string>
+    <string name="identity_verified_badge">هوية موثقة</string>
+    <string name="identity_unverified_badge">غير موثق بعد</string>
+    <string name="verification_back">العودة للعقود</string>
 </resources>

@@ -14,28 +14,31 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -59,18 +62,21 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.data.AgreementCategory
-import com.example.ui.AgreementFormState
+import com.example.data.ContractType
+import com.example.ui.ContractFormState
 import com.example.ui.theme.BorderLine
 import com.example.ui.theme.CardWhite
 import com.example.ui.theme.FieldBg
+import com.example.ui.theme.GreenDark
 import com.example.ui.theme.GreenFormTint
 import com.example.ui.theme.GreenPrimary
+import com.example.ui.theme.GreenTintBadge
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkPlaceholder
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSubtle
 import com.example.ui.theme.OverdueColor
+import com.example.ui.theme.SoftSurface
 import com.example.ui.theme.TajawalFontFamily
 import com.example.util.AgreementFormatters
 import java.time.Instant
@@ -79,20 +85,21 @@ import java.time.ZoneOffset
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AgreementFormContent(
-    formState: AgreementFormState,
+fun ContractFormContent(
+    formState: ContractFormState,
     showCancelAlways: Boolean,
+    onTypeChange: (ContractType) -> Unit,
     onTitleChange: (String) -> Unit,
-    onPersonChange: (String) -> Unit,
-    onCategoryChange: (AgreementCategory) -> Unit,
-    onDetailsChange: (String) -> Unit,
+    onPartyNameChange: (String) -> Unit,
+    onPartyContactChange: (String) -> Unit,
+    onTermsChange: (String) -> Unit,
     onDueDateChange: (String) -> Unit,
     onAmountChange: (String) -> Unit,
-    onSubmit: () -> Unit,
+    onRequirePhoneChange: (Boolean) -> Unit,
+    onSubmit: (sendForApproval: Boolean) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var categoryExpanded by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
@@ -145,6 +152,36 @@ fun AgreementFormContent(
             }
         }
 
+        if (formState.isInSharedSpace) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = GreenTintBadge,
+                border = BorderStroke(1.dp, GreenPrimary.copy(alpha = 0.25f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Groups,
+                        contentDescription = null,
+                        tint = GreenDark,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "سيُضاف العقد مباشرةً في المساحة المشتركة مع ${formState.invitedPartyName.ifBlank { "الطرف الآخر" }}",
+                        fontFamily = TajawalFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = GreenDark
+                    )
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
@@ -156,10 +193,52 @@ fun AgreementFormContent(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        FieldLabel(
-            label = stringResource(R.string.field_title),
-            required = true
-        )
+        FieldLabel(label = stringResource(R.string.field_template))
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(vertical = 2.dp)
+        ) {
+            items(ContractType.entries) { type ->
+                val selected = type == formState.contractType
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selected) GreenTintBadge else SoftSurface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (selected) GreenPrimary else BorderLine
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onTypeChange(type) }
+                        .testTag("template_chip_${type.name}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = type.icon,
+                            contentDescription = null,
+                            tint = if (selected) GreenPrimary else type.contentColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = type.shortLabel,
+                            fontFamily = TajawalFontFamily,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 12.sp,
+                            color = if (selected) GreenPrimary else InkPrimary
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        FieldLabel(label = "عنوان العقد", required = true)
         OutlinedTextField(
             value = formState.title,
             onValueChange = onTitleChange,
@@ -186,10 +265,10 @@ fun AgreementFormContent(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                FieldLabel(label = stringResource(R.string.field_person))
+                FieldLabel(label = stringResource(R.string.field_person), optional = true)
                 OutlinedTextField(
-                    value = formState.person,
-                    onValueChange = onPersonChange,
+                    value = formState.invitedPartyName,
+                    onValueChange = onPartyNameChange,
                     placeholder = {
                         Text(
                             text = stringResource(R.string.field_person_placeholder),
@@ -203,66 +282,39 @@ fun AgreementFormContent(
                     colors = fieldColors,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("form_person_input")
+                        .testTag("form_party_input")
                 )
             }
 
             Column(modifier = Modifier.weight(1f)) {
-                FieldLabel(label = stringResource(R.string.field_category))
-                ExposedDropdownMenuBox(
-                    expanded = categoryExpanded,
-                    onExpandedChange = { categoryExpanded = !categoryExpanded }
-                ) {
-                    OutlinedTextField(
-                        value = formState.category.displayLabel,
-                        onValueChange = {},
-                        readOnly = true,
-                        singleLine = true,
-                        trailingIcon = {
-                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded)
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        colors = fieldColors,
-                        modifier = Modifier
-                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                            .fillMaxWidth()
-                            .testTag("form_category_dropdown")
-                    )
-                    ExposedDropdownMenu(
-                        expanded = categoryExpanded,
-                        onDismissRequest = { categoryExpanded = false },
-                        containerColor = CardWhite
-                    ) {
-                        AgreementCategory.entries.forEach { category ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = category.displayLabel,
-                                        fontFamily = TajawalFontFamily,
-                                        fontSize = 13.sp,
-                                        color = InkPrimary
-                                    )
-                                },
-                                onClick = {
-                                    onCategoryChange(category)
-                                    categoryExpanded = false
-                                }
-                            )
-                        }
-                    }
-                }
+                FieldLabel(label = stringResource(R.string.field_contact), optional = true)
+                OutlinedTextField(
+                    value = formState.invitedPartyContact,
+                    onValueChange = onPartyContactChange,
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.field_contact_placeholder),
+                            fontFamily = TajawalFontFamily,
+                            fontSize = 12.sp,
+                            color = InkPlaceholder
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = fieldColors,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("form_contact_input")
+                )
             }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        FieldLabel(
-            label = stringResource(R.string.field_details),
-            optional = true
-        )
+        FieldLabel(label = stringResource(R.string.field_details), optional = true)
         OutlinedTextField(
-            value = formState.details,
-            onValueChange = onDetailsChange,
+            value = formState.terms,
+            onValueChange = onTermsChange,
             placeholder = {
                 Text(
                     text = stringResource(R.string.field_details_placeholder),
@@ -272,12 +324,12 @@ fun AgreementFormContent(
                 )
             },
             minLines = 3,
-            maxLines = 5,
+            maxLines = 6,
             shape = RoundedCornerShape(10.dp),
             colors = fieldColors,
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("form_details_input")
+                .testTag("form_terms_input")
         )
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -287,10 +339,7 @@ fun AgreementFormContent(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                FieldLabel(
-                    label = stringResource(R.string.field_due_date),
-                    optional = true
-                )
+                FieldLabel(label = stringResource(R.string.field_due_date), optional = true)
                 val formattedDate = if (formState.dueDate.isNotBlank()) {
                     AgreementFormatters.formatDate(formState.dueDate)
                 } else {
@@ -338,7 +387,6 @@ fun AgreementFormContent(
                             .fillMaxWidth()
                             .testTag("form_date_input")
                     )
-                    // Transparent click overlay for opening DatePicker cleanly
                     Box(
                         modifier = Modifier
                             .matchParentSize()
@@ -349,10 +397,7 @@ fun AgreementFormContent(
             }
 
             Column(modifier = Modifier.weight(1f)) {
-                FieldLabel(
-                    label = stringResource(R.string.field_amount),
-                    optional = true
-                )
+                FieldLabel(label = stringResource(R.string.field_amount), optional = true)
                 OutlinedTextField(
                     value = formState.amountText,
                     onValueChange = onAmountChange,
@@ -383,6 +428,58 @@ fun AgreementFormContent(
             }
         }
 
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = SoftSurface,
+            border = BorderStroke(1.dp, BorderLine),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Sms,
+                        contentDescription = null,
+                        tint = GreenPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "إلزام توثيق الهاتف برسالة SMS",
+                            fontFamily = TajawalFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            color = InkPrimary
+                        )
+                        Text(
+                            text = "يطالب الأطراف بتأكيد رقم الهاتف عبر SMS قبل التوقيع.",
+                            fontFamily = TajawalFontFamily,
+                            fontSize = 10.sp,
+                            color = InkMuted
+                        )
+                    }
+                }
+                Switch(
+                    checked = formState.requirePhoneVerification,
+                    onCheckedChange = onRequirePhoneChange,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = GreenPrimary
+                    ),
+                    modifier = Modifier.testTag("form_require_sms_switch")
+                )
+            }
+        }
+
         if (!formState.errorMessage.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -397,12 +494,10 @@ fun AgreementFormContent(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
-                onClick = onSubmit,
+                onClick = { onSubmit(true) },
+                enabled = !formState.isSubmitting,
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = GreenPrimary,
@@ -410,13 +505,23 @@ fun AgreementFormContent(
                 ),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 modifier = Modifier
-                    .weight(1f)
+                    .fillMaxWidth()
                     .minimumInteractiveComponentSize()
-                    .testTag("submit_agreement_button")
+                    .testTag("submit_send_contract_button")
             ) {
+                if (formState.isSubmitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = Color.White,
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
                 Text(
                     text = if (formState.isEditing) {
-                        stringResource(R.string.submit_update)
+                        "حفظ وإرسال للموافقة"
+                    } else if (formState.isInSharedSpace) {
+                        "إنشاء وإضافة للمساحة المشتركة"
                     } else {
                         stringResource(R.string.submit_save)
                     },
@@ -426,25 +531,59 @@ fun AgreementFormContent(
                 )
             }
 
-            if (formState.isEditing || showCancelAlways) {
-                OutlinedButton(
-                    onClick = onCancel,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, BorderLine),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = CardWhite,
-                        contentColor = InkMuted
-                    ),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("cancel_form_button")
-                ) {
-                    Text(
-                        text = stringResource(R.string.cancel_button),
-                        fontFamily = TajawalFontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp
-                    )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (!formState.isInSharedSpace) {
+                    OutlinedButton(
+                        onClick = { onSubmit(false) },
+                        enabled = !formState.isSubmitting,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, GreenPrimary.copy(alpha = 0.35f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = CardWhite,
+                            contentColor = GreenPrimary
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("submit_draft_contract_button")
+                    ) {
+                        Text(
+                            text = if (formState.isEditing) {
+                                stringResource(R.string.submit_update)
+                            } else {
+                                "حفظ كمسودة"
+                            },
+                            fontFamily = TajawalFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+
+                if (formState.isEditing || showCancelAlways) {
+                    OutlinedButton(
+                        onClick = onCancel,
+                        enabled = !formState.isSubmitting,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, BorderLine),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = CardWhite,
+                            contentColor = InkMuted
+                        ),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("cancel_form_button")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cancel_button),
+                            fontFamily = TajawalFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp
+                        )
+                    }
                 }
             }
         }
@@ -465,7 +604,8 @@ fun AgreementFormContent(
                 text = stringResource(R.string.privacy_note),
                 fontFamily = TajawalFontFamily,
                 fontSize = 11.sp,
-                color = Color(0xFF9A9D94)
+                color = Color(0xFF9A9D94),
+                lineHeight = 16.sp
             )
         }
     }
@@ -496,7 +636,7 @@ fun AgreementFormContent(
                     }
                 ) {
                     Text(
-                        text = stringResource(R.string.submit_save),
+                        text = "اختيار",
                         fontFamily = TajawalFontFamily,
                         fontWeight = FontWeight.Bold,
                         color = GreenPrimary

@@ -13,7 +13,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
-import com.example.data.AgreementRepository
+import com.example.data.ContractRecord
+import com.example.data.ContractStatus
 import com.example.util.AgreementFormatters
 import java.time.LocalDate
 
@@ -29,7 +30,7 @@ object ReminderHelper {
                 "تذكيرات المواعيد",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "تنبيهات محلية لمواعيد الاتفاقات القريبة أو المتأخرة"
+                description = "تنبيهات محلية لمواعيد العقود والكمبيالات القريبة أو المتأخرة"
             }
             manager.createNotificationChannel(channel)
         }
@@ -46,12 +47,12 @@ object ReminderHelper {
         }
     }
 
-    suspend fun checkAndPostDueReminders(context: Context, repository: AgreementRepository) {
+    fun checkAndPostDueReminders(context: Context, contracts: List<ContractRecord>) {
         if (!hasNotificationPermission(context)) return
         ensureChannel(context)
 
+        val prefs = context.applicationContext.getSharedPreferences("etafaqna_prefs", Context.MODE_PRIVATE)
         val todayKey = LocalDate.now().toString()
-        val pending = repository.getPendingWithDueDates()
         val openAppIntent = PendingIntent.getActivity(
             context,
             0,
@@ -61,18 +62,20 @@ object ReminderHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        pending.forEach { item ->
+        contracts.forEach { item ->
+            if (item.statusEnum == ContractStatus.COMPLETED) return@forEach
             val delta = AgreementFormatters.dayDelta(item.dueDate) ?: return@forEach
             if (delta > 1L) return@forEach
-            if (repository.hasNotifiedToday(todayKey, item.id)) return@forEach
+            val prefKey = "notified:$todayKey:${item.id}"
+            if (prefs.getBoolean(prefKey, false)) return@forEach
 
             val whenLabel = when {
                 delta < 0L -> "موعده فات"
                 delta == 0L -> "ميعاده النهارده"
                 else -> "ميعاده بكرة"
             }
-            val body = if (item.person.isNotBlank()) {
-                "$whenLabel · مع ${item.person}"
+            val body = if (item.invitedPartyName.isNotBlank()) {
+                "$whenLabel · مع ${item.invitedPartyName}"
             } else {
                 whenLabel
             }
@@ -89,7 +92,7 @@ object ReminderHelper {
             try {
                 NotificationManagerCompat.from(context)
                     .notify(item.id.hashCode(), notification)
-                repository.markNotifiedToday(todayKey, item.id)
+                prefs.edit().putBoolean(prefKey, true).apply()
             } catch (_: SecurityException) {
                 // Permission revoked mid-flight
             }

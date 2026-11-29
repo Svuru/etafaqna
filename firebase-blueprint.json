@@ -1,0 +1,212 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account, verified phone SMS status, and on-device ID/liveness verification status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "phoneVerified": { "type": "boolean" },
+        "verificationStatus": {
+          "type": "string",
+          "enum": ["unverified", "verified_id_selfie"]
+        },
+        "verificationIdHash": { "type": "string" },
+        "verifiedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "displayName", "email", "verificationStatus", "createdAt", "updatedAt"]
+    },
+    "SharedSpace": {
+      "title": "SharedSpace",
+      "description": "Bilateral shared cloud workspace named after both parties, grouping all past and future contracts between them.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "title": { "type": "string" },
+        "partyNames": { "type": "array" },
+        "partyEmails": { "type": "array" },
+        "lastContractTitle": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["memberUids", "title", "partyNames", "partyEmails", "createdAt", "updatedAt"]
+    },
+    "InviteCode": {
+      "title": "InviteCode",
+      "description": "Secret invite code lookup mapping a shared code to a contract.",
+      "type": "object",
+      "properties": {
+        "contractId": { "type": "string" },
+        "creatorId": { "type": "string" },
+        "creatorName": { "type": "string" },
+        "contractTitle": { "type": "string" },
+        "contractType": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "CLOSED"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["contractId", "creatorId", "creatorName", "contractTitle", "contractType", "status", "createdAt"]
+    },
+    "Contract": {
+      "title": "Contract",
+      "description": "Multi-party agreement or promissory note with lifecycle locking, optional SMS phone verification gate, shared space link, and SHA-256 snapshot hash.",
+      "type": "object",
+      "properties": {
+        "creatorId": { "type": "string" },
+        "creatorName": { "type": "string" },
+        "creatorEmail": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "spaceId": { "type": "string" },
+        "inviteCode": { "type": "string" },
+        "invitedPartyName": { "type": "string" },
+        "invitedPartyContact": { "type": "string" },
+        "requirePhoneVerification": { "type": "boolean" },
+        "contractType": {
+          "type": "string",
+          "enum": ["GENERAL", "PROMISSORY_NOTE", "LOAN", "RENTAL", "BORROW", "SALE", "WORK", "GROUP"]
+        },
+        "title": { "type": "string" },
+        "terms": { "type": "string" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string" },
+        "dueDate": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["DRAFT", "PENDING_APPROVALS", "SIGNED", "COMPLETED"]
+        },
+        "snapshotHash": { "type": "string" },
+        "attachmentCount": { "type": "integer" },
+        "signatureCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": [
+        "creatorId",
+        "creatorName",
+        "creatorEmail",
+        "memberUids",
+        "inviteCode",
+        "contractType",
+        "title",
+        "terms",
+        "currency",
+        "status",
+        "snapshotHash",
+        "attachmentCount",
+        "signatureCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ContractSignature": {
+      "title": "ContractSignature",
+      "description": "Immutable party digital signature and Google/SMS/ID verification proof on a contract.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "signerName": { "type": "string" },
+        "signerEmail": { "type": "string" },
+        "verifiedPhone": { "type": "string" },
+        "phoneVerified": { "type": "boolean" },
+        "role": { "type": "string", "enum": ["CREATOR", "COUNTERPARTY"] },
+        "signatureSvgPath": { "type": "string" },
+        "deviceModel": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["google_verified", "verified_id_selfie"] },
+        "verificationProofHash": { "type": "string" },
+        "contractHashAtSigning": { "type": "string" },
+        "acceptedTerms": { "type": "boolean" },
+        "signedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": [
+        "userId",
+        "memberUids",
+        "signerName",
+        "signerEmail",
+        "role",
+        "signatureSvgPath",
+        "deviceModel",
+        "verificationStatus",
+        "contractHashAtSigning",
+        "acceptedTerms",
+        "signedAt"
+      ]
+    },
+    "ContractAttachment": {
+      "title": "ContractAttachment",
+      "description": "Captured document photo or PDF metadata, SHA-256 fingerprint, and optional compressed preview.",
+      "type": "object",
+      "properties": {
+        "uploadedByUid": { "type": "string" },
+        "uploadedByName": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "fileName": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "sizeBytes": { "type": "integer" },
+        "sha256Hash": { "type": "string" },
+        "previewBase64": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": [
+        "uploadedByUid",
+        "uploadedByName",
+        "memberUids",
+        "fileName",
+        "mimeType",
+        "sizeBytes",
+        "sha256Hash",
+        "createdAt"
+      ]
+    },
+    "ContractAuditLog": {
+      "title": "ContractAuditLog",
+      "description": "Append-only timestamped audit log entry for contract actions.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "action": { "type": "string" },
+        "summary": { "type": "string" },
+        "snapshotHash": { "type": "string" },
+        "deviceInfo": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["actorUid", "actorName", "memberUids", "action", "summary", "snapshotHash", "deviceInfo", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile, verified phone SMS status, and ID verification proof status."
+    },
+    "/spaces/{spaceId}": {
+      "schema": { "$ref": "#/entities/SharedSpace" },
+      "description": "Bilateral shared space named after both parties for all past and future contracts."
+    },
+    "/invites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/InviteCode" },
+      "description": "Secret invite code lookup document for joining a contract."
+    },
+    "/contracts/{contractId}": {
+      "schema": { "$ref": "#/entities/Contract" },
+      "description": "Multi-party contracts and promissory notes accessible to members."
+    },
+    "/contracts/{contractId}/signatures/{signerUid}": {
+      "schema": { "$ref": "#/entities/ContractSignature" },
+      "description": "Immutable digital signatures cast by contract members."
+    },
+    "/contracts/{contractId}/attachments/{attachmentId}": {
+      "schema": { "$ref": "#/entities/ContractAttachment" },
+      "description": "Attached document photos/PDF metadata and SHA-256 fingerprints."
+    },
+    "/contracts/{contractId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ContractAuditLog" },
+      "description": "Append-only audit trail for contract lifecycle events."
+    }
+  }
+}

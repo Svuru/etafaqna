@@ -1,6 +1,6 @@
 {
   "name": "اتفقنا",
-  "description": "طريقة بسيطة لتسجيل الاتفاقات ومتابعة مواعيدها ومشاركتها محليًا على جهازك.",
+  "description": "أرشيف موثق للعقود والكمبيالات والاتفاقات متعددة الأطراف بالتوقيع الرقمي وتصوير المستندات وتوثيق الهوية.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
