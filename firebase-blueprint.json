@@ -2,19 +2,33 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Authenticated user account, verified phone SMS status, and on-device ID/liveness verification status.",
+      "description": "Authenticated user account, preserved legacy read-only phone status, Secure ID settings, and honest on-device ID/selfie review status.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "description": "Firebase Auth UID" },
         "displayName": { "type": "string" },
         "email": { "type": "string" },
-        "phoneNumber": { "type": "string" },
-        "phoneVerified": { "type": "boolean" },
+        "phoneNumber": { "type": "string", "description": "Preserved legacy field (read-only)" },
+        "phoneVerified": { "type": "boolean", "description": "Preserved legacy field (read-only)" },
+        "whatsappVerified": { "type": "boolean", "description": "Preserved legacy field (read-only)" },
+        "whatsappPhoneNumber": { "type": "string", "description": "Preserved legacy field (read-only)" },
+        "whatsappPhoneHash": { "type": "string", "description": "Preserved legacy field (read-only)" },
+        "whatsappVerifiedAt": { "type": "string", "format": "date-time", "description": "Preserved legacy server timestamp" },
+        "verificationMethod": { "type": "string", "description": "Preserved legacy method" },
         "verificationStatus": {
           "type": "string",
-          "enum": ["unverified", "verified_id_selfie"]
+          "enum": ["unverified", "pending_review", "manually_reviewed", "verified_id_selfie", "rejected"]
         },
         "verificationIdHash": { "type": "string" },
+        "identityDocType": { "type": "string", "enum": ["EGYPT_NATIONAL_ID", "PASSPORT", "OTHER_ID"] },
+        "identityDocumentDigest": { "type": "string" },
+        "identityReviewNote": { "type": "string" },
+        "totpEnabled": { "type": "boolean" },
+        "passkeyCount": { "type": "integer" },
+        "privacyConsentAccepted": { "type": "boolean" },
+        "privacyConsentVersion": { "type": "string" },
+        "privacyConsentAcceptedAtMs": { "type": "integer" },
+        "securityAuditRetentionDays": { "type": "integer" },
         "verifiedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
@@ -23,7 +37,7 @@
     },
     "SharedSpace": {
       "title": "SharedSpace",
-      "description": "Bilateral shared cloud workspace named after both parties, grouping all past and future contracts between them.",
+      "description": "Bilateral shared cloud workspace uniquely identified by both users' sorted UIDs, holding contracts, documents, and payment memos.",
       "type": "object",
       "properties": {
         "memberUids": { "type": "array" },
@@ -31,14 +45,83 @@
         "partyNames": { "type": "array" },
         "partyEmails": { "type": "array" },
         "lastContractTitle": { "type": "string" },
+        "documentCount": { "type": "integer" },
+        "paymentMemoCount": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
       },
       "required": ["memberUids", "title", "partyNames", "partyEmails", "createdAt", "updatedAt"]
     },
+    "SpaceDocument": {
+      "title": "SpaceDocument",
+      "description": "Shared document or receipt stored inside a bilateral Shared Space.",
+      "type": "object",
+      "properties": {
+        "spaceId": { "type": "string" },
+        "uploadedByUid": { "type": "string" },
+        "uploadedByName": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "title": { "type": "string" },
+        "fileName": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "sizeBytes": { "type": "integer" },
+        "sha256Hash": { "type": "string" },
+        "previewBase64": { "type": "string" },
+        "extractedText": { "type": "string", "description": "OCR text extracted by ML Kit Text Recognition for full-text search and AI summary" },
+        "category": { "type": "string", "enum": ["RENTAL", "EMPLOYMENT", "PERSONAL", "FINANCIAL", "LEGAL", "GENERAL"] },
+        "tags": { "type": "array", "description": "User-selected or inferred custom tags (max 10)" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["spaceId", "uploadedByUid", "uploadedByName", "memberUids", "title", "fileName", "mimeType", "sizeBytes", "sha256Hash", "createdAt"]
+    },
+    "PaymentMemo": {
+      "title": "PaymentMemo",
+      "description": "Structured payment memo or installment acknowledgment inside a bilateral Shared Space.",
+      "type": "object",
+      "properties": {
+        "spaceId": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "title": { "type": "string" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string" },
+        "payerUid": { "type": "string" },
+        "payerName": { "type": "string" },
+        "dueDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "PAID"] },
+        "note": { "type": "string" },
+        "linkedContractId": { "type": "string" },
+        "paidAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["spaceId", "createdByUid", "createdByName", "memberUids", "title", "amount", "currency", "payerUid", "payerName", "status", "createdAt", "updatedAt"]
+    },
+    "SpacePaymentReminder": {
+      "title": "SpacePaymentReminder",
+      "description": "Bilateral payment due-date reminder synced across both parties in a Shared Space.",
+      "type": "object",
+      "properties": {
+        "spaceId": { "type": "string" },
+        "contractId": { "type": "string" },
+        "contractTitle": { "type": "string" },
+        "dueDate": { "type": "string" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "triggeredByUid": { "type": "string" },
+        "triggeredByName": { "type": "string" },
+        "reminderType": { "type": "string", "enum": ["AUTO_DUE", "MANUAL_NUDGE"] },
+        "reminderKey": { "type": "string" },
+        "message": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["spaceId", "contractTitle", "currency", "memberUids", "triggeredByUid", "triggeredByName", "reminderType", "reminderKey", "message", "createdAt"]
+    },
     "InviteCode": {
       "title": "InviteCode",
-      "description": "Secret invite code lookup mapping a shared code to a contract.",
+      "description": "Secret invite code lookup mapping a shared code, optional email/phone target, and secure join link to a contract.",
       "type": "object",
       "properties": {
         "contractId": { "type": "string" },
@@ -46,6 +129,10 @@
         "creatorName": { "type": "string" },
         "contractTitle": { "type": "string" },
         "contractType": { "type": "string" },
+        "invitedName": { "type": "string" },
+        "invitedContact": { "type": "string" },
+        "inviteChannel": { "type": "string", "enum": ["LINK", "EMAIL", "PHONE"] },
+        "shareLink": { "type": "string" },
         "status": { "type": "string", "enum": ["OPEN", "CLOSED"] },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
       },
@@ -79,8 +166,14 @@
           "enum": ["DRAFT", "PENDING_APPROVALS", "SIGNED", "COMPLETED"]
         },
         "snapshotHash": { "type": "string" },
+        "version": { "type": "integer" },
+        "attachmentHashes": { "type": "array" },
+        "authenticityRefCode": { "type": "string" },
+        "requireFreshApproval": { "type": "boolean" },
         "attachmentCount": { "type": "integer" },
         "signatureCount": { "type": "integer" },
+        "category": { "type": "string", "enum": ["RENTAL", "EMPLOYMENT", "PERSONAL", "FINANCIAL", "LEGAL", "GENERAL"] },
+        "tags": { "type": "array", "description": "Custom tags for fast filtering and organization" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
       },
@@ -115,6 +208,8 @@
         "phoneVerified": { "type": "boolean" },
         "role": { "type": "string", "enum": ["CREATOR", "COUNTERPARTY"] },
         "signatureSvgPath": { "type": "string" },
+        "signatureImageBase64": { "type": "string" },
+        "signatureHash": { "type": "string" },
         "deviceModel": { "type": "string" },
         "verificationStatus": { "type": "string", "enum": ["google_verified", "verified_id_selfie"] },
         "verificationProofHash": { "type": "string" },
@@ -149,6 +244,9 @@
         "sizeBytes": { "type": "integer" },
         "sha256Hash": { "type": "string" },
         "previewBase64": { "type": "string" },
+        "extractedText": { "type": "string", "description": "OCR text extracted by ML Kit Text Recognition for full-text search and AI summary" },
+        "category": { "type": "string", "enum": ["RENTAL", "EMPLOYMENT", "PERSONAL", "FINANCIAL", "LEGAL", "GENERAL"] },
+        "tags": { "type": "array", "description": "Custom tags for fast filtering and organization" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
       },
       "required": [
@@ -177,16 +275,277 @@
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
       },
       "required": ["actorUid", "actorName", "memberUids", "action", "summary", "snapshotHash", "deviceInfo", "createdAt"]
+    },
+    "SpaceActivityLog": {
+      "title": "SpaceActivityLog",
+      "description": "Immutable append-only activity log inside a Shared Space recording document uploads, signatures, views, annotations, and payment actions.",
+      "type": "object",
+      "properties": {
+        "spaceId": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "eventType": {
+          "type": "string",
+          "enum": [
+            "SPACE_CREATED",
+            "SPACE_VIEWED",
+            "CONTRACT_CREATED",
+            "PARTY_JOINED",
+            "SIGNATURE_ADDED",
+            "DOCUMENT_UPLOADED",
+            "DOCUMENT_VIEWED",
+            "DOCUMENT_ANNOTATED",
+            "DOCUMENT_DELETED",
+            "PAYMENT_MEMO_ADDED",
+            "PAYMENT_MEMO_PAID",
+            "REMINDER_SENT"
+          ]
+        },
+        "targetId": { "type": "string" },
+        "targetTitle": { "type": "string" },
+        "summary": { "type": "string" },
+        "deviceInfo": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["spaceId", "actorUid", "actorName", "memberUids", "eventType", "summary", "deviceInfo", "createdAt"]
+    },
+    "SpaceDocumentAnnotation": {
+      "title": "SpaceDocumentAnnotation",
+      "description": "Digital note, highlight box, or official stamp pinned to a scanned image or PDF document inside a Shared Space.",
+      "type": "object",
+      "properties": {
+        "spaceId": { "type": "string" },
+        "documentId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "annotationType": { "type": "string", "enum": ["NOTE", "HIGHLIGHT", "STAMP"] },
+        "colorHex": { "type": "string" },
+        "xNorm": { "type": "number" },
+        "yNorm": { "type": "number" },
+        "widthNorm": { "type": "number" },
+        "heightNorm": { "type": "number" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["spaceId", "documentId", "memberUids", "authorUid", "authorName", "annotationType", "colorHex", "xNorm", "yNorm", "text", "createdAt"]
+    },
+    "SecurityCredential": {
+      "title": "SecurityCredential",
+      "description": "Passkey (FIDO2/WebAuthn) or local Android Keystore EC P-256 credential metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "label": { "type": "string" },
+        "mode": { "type": "string", "enum": ["FIDO2_RP_CONFIGURED", "LOCAL_KEYSTORE_FALLBACK"] },
+        "hardwareBacking": { "type": "string", "enum": ["STRONGBOX", "TRUSTED_ENVIRONMENT", "SOFTWARE_OR_UNKNOWN", "UNKNOWN"] },
+        "rpId": { "type": "string" },
+        "publicKeyFingerprint": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAtMs": { "type": "integer" },
+        "lastUsedAtMs": { "type": "integer" },
+        "revokedAtMs": { "type": "integer" }
+      },
+      "required": ["uid", "label", "mode", "publicKeyFingerprint", "active", "createdAtMs"]
+    },
+    "SecuritySession": {
+      "title": "SecuritySession",
+      "description": "Active or revoked device session tracked under Egy Cloud Secure ID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "deviceLabel": { "type": "string" },
+        "platform": { "type": "string" },
+        "authMethod": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAtMs": { "type": "integer" },
+        "lastActiveAtMs": { "type": "integer" },
+        "lastFreshAuthAtMs": { "type": "integer" },
+        "revokedAtMs": { "type": "integer" },
+        "revokedReason": { "type": "string" }
+      },
+      "required": ["uid", "deviceLabel", "platform", "authMethod", "active", "createdAtMs", "lastActiveAtMs"]
+    },
+    "SecurityAuditEvent": {
+      "title": "SecurityAuditEvent",
+      "description": "In-app security alert and audit trail entry.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "eventType": { "type": "string" },
+        "category": { "type": "string" },
+        "titleAr": { "type": "string" },
+        "detailAr": { "type": "string" },
+        "severity": { "type": "string", "enum": ["INFO", "ALERT", "CRITICAL"] },
+        "createdAtMs": { "type": "integer" }
+      },
+      "required": ["uid", "eventType", "category", "titleAr", "detailAr", "severity", "createdAtMs"]
+    },
+    "RecoveryState": {
+      "title": "RecoveryState",
+      "description": "TOTP 2FA metadata (no plaintext secret) and salted SHA-256 recovery code digests.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "totpEnabled": { "type": "boolean" },
+        "totpIssuer": { "type": "string" },
+        "totpAccountLabel": { "type": "string" },
+        "totpSecretFingerprint": { "type": "string" },
+        "totpConfiguredAtMs": { "type": "integer" },
+        "recoveryCodeHashes": { "type": "array" },
+        "lastGeneratedAtMs": { "type": "integer" }
+      },
+      "required": ["uid"]
+    },
+    "QrChallenge": {
+      "title": "QrChallenge",
+      "description": "Purpose-bound dynamic cryptographic QR challenge indexed by SHA-256(token) with zero PII.",
+      "type": "object",
+      "properties": {
+        "purpose": {
+          "type": "string",
+          "enum": [
+            "AGREEMENT_INVITATION",
+            "AGREEMENT_PARTICIPATION",
+            "CROSS_DEVICE_SESSION_AUTH",
+            "ACCOUNT_LINKING",
+            "IN_PERSON_CONFIRMATION",
+            "AGREEMENT_APPROVAL",
+            "AGREEMENT_AUTHENTICITY"
+          ]
+        },
+        "issuerUid": { "type": "string" },
+        "issuerDisplayName": { "type": "string" },
+        "targetContractId": { "type": "string" },
+        "targetSessionId": { "type": "string" },
+        "targetInviteCode": { "type": "string" },
+        "agreementSnapshotHash": { "type": "string" },
+        "agreementVersion": { "type": "integer" },
+        "authenticityRefCode": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "CONSUMED", "EXPIRED", "REVOKED"] },
+        "createdAtMs": { "type": "integer" },
+        "expiresAtMs": { "type": "integer" },
+        "consumedAtMs": { "type": "integer" },
+        "consumedByUid": { "type": "string" }
+      },
+      "required": ["purpose", "issuerUid", "status", "createdAtMs", "expiresAtMs"]
+    },
+    "AgreementApproval": {
+      "title": "AgreementApproval",
+      "description": "Versioned, fresh-auth approval bound to canonical contract snapshotHash and attachmentHashes.",
+      "type": "object",
+      "properties": {
+        "contractId": { "type": "string" },
+        "uid": { "type": "string" },
+        "approverName": { "type": "string" },
+        "snapshotHash": { "type": "string" },
+        "version": { "type": "integer" },
+        "attachmentHashes": { "type": "array" },
+        "authMethod": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUPERSEDED"] },
+        "approvedAtMs": { "type": "integer" },
+        "supersededAtMs": { "type": "integer" }
+      },
+      "required": ["contractId", "uid", "approverName", "snapshotHash", "version", "authMethod", "status", "approvedAtMs"]
+    },
+    "AgreementAuthenticity": {
+      "title": "AgreementAuthenticity",
+      "description": "Public non-PII authenticity registry entry for printed A4 PDFs and QR authenticity checks.",
+      "type": "object",
+      "properties": {
+        "contractId": { "type": "string" },
+        "agreementTitle": { "type": "string" },
+        "contractType": { "type": "string" },
+        "snapshotHash": { "type": "string" },
+        "exportedPdfSha256": { "type": "string", "description": "SHA-256 hex digest of the exported A4 PDF for document tamper verification" },
+        "version": { "type": "integer" },
+        "status": { "type": "string" },
+        "signatureCount": { "type": "integer" },
+        "approvalCount": { "type": "integer" },
+        "revoked": { "type": "boolean" },
+        "updatedAtMs": { "type": "integer" }
+      },
+      "required": ["contractId", "agreementTitle", "contractType", "snapshotHash", "version", "status", "signatureCount", "approvalCount", "revoked", "updatedAtMs"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Owner-only user profile, verified phone SMS status, and ID verification proof status."
+      "description": "Owner-only user profile, preserved legacy phone fields, Secure ID state, and honest ID review status."
+    },
+    "/users/{userId}/securityCredentials/{credId}": {
+      "schema": { "$ref": "#/entities/SecurityCredential" },
+      "description": "Owner-only Passkey and local hardware keystore credential registry."
+    },
+    "/users/{userId}/securitySessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/SecuritySession" },
+      "description": "Owner-only active and revoked device sessions."
+    },
+    "/users/{userId}/securityAudit/{eventId}": {
+      "schema": { "$ref": "#/entities/SecurityAuditEvent" },
+      "description": "Owner-only security alert & audit events."
+    },
+    "/users/{userId}/recoveryState/{docId}": {
+      "schema": { "$ref": "#/entities/RecoveryState" },
+      "description": "Owner-only TOTP metadata and salted recovery code digests."
+    },
+    "/qrChallenges/{challengeHash}": {
+      "schema": { "$ref": "#/entities/QrChallenge" },
+      "description": "Server-only single-use cryptographic QR challenges keyed by SHA-256 token digest (Worker-authoritative)."
+    },
+    "/agreementAuthenticity/{refCode}": {
+      "schema": { "$ref": "#/entities/AgreementAuthenticity" },
+      "description": "Exact-lookup public non-PII authenticity registry for Agreement Authenticity Checker and A4 PDF QRs (Worker-only writes)."
+    },
+    "/secureIdServerTotp/{uid}": {
+      "schema": { "type": "object" },
+      "description": "Server-only AES-256-GCM encrypted TOTP secrets managed exclusively by the Cloudflare Worker service account (client read/write denied)."
+    },
+    "/secureIdServerRecovery/{uid}": {
+      "schema": { "type": "object" },
+      "description": "Server-only salted HMAC-SHA256 recovery codes managed exclusively by the Cloudflare Worker service account (client read/write denied)."
+    },
+    "/secureIdWebAuthnChallenges/{challengeId}": {
+      "schema": { "type": "object" },
+      "description": "Server-only ephemeral FIDO2 WebAuthn challenges (client read/write denied)."
+    },
+    "/secureIdWebAuthnCredentials/{credId}": {
+      "schema": { "type": "object" },
+      "description": "Server-only WebAuthn COSE public key registry and signCount tracker (client read/write denied)."
+    },
+    "/secureIdRateLimits/{bucketKey}": {
+      "schema": { "type": "object" },
+      "description": "Server-only rate limiting buckets for TOTP, recovery codes, WebAuthn, and QR consumption (client read/write denied)."
+    },
+    "/secureIdStrongAuthGrants/{grantId}": {
+      "schema": { "type": "object" },
+      "description": "Server-only single-use short-lived strong-authentication grants issued upon WebAuthn/TOTP/Recovery verification (client read/write denied)."
     },
     "/spaces/{spaceId}": {
       "schema": { "$ref": "#/entities/SharedSpace" },
-      "description": "Bilateral shared space named after both parties for all past and future contracts."
+      "description": "Bilateral shared space uniquely identified by both users' sorted UIDs."
+    },
+    "/spaces/{spaceId}/documents/{docId}": {
+      "schema": { "$ref": "#/entities/SpaceDocument" },
+      "description": "Shared documents and receipts stored inside a bilateral Shared Space."
+    },
+    "/spaces/{spaceId}/paymentMemos/{memoId}": {
+      "schema": { "$ref": "#/entities/PaymentMemo" },
+      "description": "Payment memos and settlement records inside a bilateral Shared Space."
+    },
+    "/spaces/{spaceId}/paymentReminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/SpacePaymentReminder" },
+      "description": "Bilateral payment due-date reminders delivered to both parties in a Shared Space."
+    },
+    "/spaces/{spaceId}/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/SpaceActivityLog" },
+      "description": "Immutable append-only activity log recording events and views inside a Shared Space."
+    },
+    "/spaces/{spaceId}/documentAnnotations/{annotationId}": {
+      "schema": { "$ref": "#/entities/SpaceDocumentAnnotation" },
+      "description": "Digital notes, highlights, and stamps attached to Shared Space documents."
     },
     "/invites/{inviteCode}": {
       "schema": { "$ref": "#/entities/InviteCode" },
@@ -195,6 +554,10 @@
     "/contracts/{contractId}": {
       "schema": { "$ref": "#/entities/Contract" },
       "description": "Multi-party contracts and promissory notes accessible to members."
+    },
+    "/contracts/{contractId}/approvals/{approvalId}": {
+      "schema": { "$ref": "#/entities/AgreementApproval" },
+      "description": "Versioned agreement approvals invalidated if contract terms or attachments change."
     },
     "/contracts/{contractId}/signatures/{signerUid}": {
       "schema": { "$ref": "#/entities/ContractSignature" },

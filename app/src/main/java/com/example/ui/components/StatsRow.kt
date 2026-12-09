@@ -1,5 +1,11 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -30,16 +36,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.ui.theme.CardBorder
-import com.example.ui.theme.CardWhite
 import com.example.ui.theme.DmSansFontFamily
-import com.example.ui.theme.GreenTintBg
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.OrangeIconFg
-import com.example.ui.theme.OrangeTintBg
-import com.example.ui.theme.PurpleIconFg
-import com.example.ui.theme.PurpleTintBg
+import com.example.ui.theme.LocalAppPalette
 import com.example.ui.theme.TajawalFontFamily
 
 @Composable
@@ -50,6 +50,7 @@ fun StatsRow(
     compact: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalAppPalette.current
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 14.dp)
@@ -58,8 +59,8 @@ fun StatsRow(
             label = stringResource(R.string.stat_total),
             count = totalCount,
             icon = Icons.Rounded.ViewAgenda,
-            iconBg = PurpleTintBg,
-            iconTint = PurpleIconFg,
+            iconBg = palette.tertiaryTint,
+            iconTint = palette.tertiaryFg,
             compact = compact,
             modifier = Modifier
                 .weight(1f)
@@ -69,8 +70,8 @@ fun StatsRow(
             label = stringResource(R.string.stat_upcoming),
             count = upcomingCount,
             icon = Icons.Rounded.Schedule,
-            iconBg = OrangeTintBg,
-            iconTint = OrangeIconFg,
+            iconBg = palette.secondaryTint,
+            iconTint = palette.secondaryFg,
             compact = compact,
             modifier = Modifier
                 .weight(1f)
@@ -80,8 +81,8 @@ fun StatsRow(
             label = stringResource(R.string.stat_completed),
             count = completedCount,
             icon = Icons.Rounded.Check,
-            iconBg = GreenTintBg,
-            iconTint = Color(0xFF638A57),
+            iconBg = palette.primaryTint,
+            iconTint = palette.primary,
             compact = compact,
             modifier = Modifier
                 .weight(1f)
@@ -100,12 +101,13 @@ private fun StatCard(
     compact: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalAppPalette.current
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(if (compact) 13.dp else 16.dp),
-        color = CardWhite,
-        border = BorderStroke(1.dp, CardBorder),
-        shadowElevation = 1.dp
+        color = palette.surface.copy(alpha = 0.96f),
+        border = BorderStroke(1.dp, palette.cardBorder),
+        shadowElevation = 2.dp
     ) {
         Row(
             modifier = Modifier.padding(
@@ -138,13 +140,22 @@ private fun StatCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = count.toString(),
-                    fontFamily = DmSansFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = if (compact) 19.sp else 23.sp,
-                    color = InkPrimary
-                )
+                AnimatedContent(
+                    targetState = count,
+                    transitionSpec = {
+                        (slideInVertically { -it / 2 } + fadeIn())
+                            .togetherWith(slideOutVertically { it / 2 } + fadeOut())
+                    },
+                    label = "stat_count_anim"
+                ) { targetCount ->
+                    Text(
+                        text = targetCount.toString(),
+                        fontFamily = DmSansFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = if (compact) 19.sp else 23.sp,
+                        color = InkPrimary
+                    )
+                }
             }
         }
     }

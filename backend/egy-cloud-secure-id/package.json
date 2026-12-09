@@ -1,0 +1,15 @@
+{
+  "name": "egy-cloud-secure-id-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "guard:staging": "node scripts/verify-staging-guard.mjs",
+    "dev": "wrangler dev --env staging",
+    "deploy:staging": "node scripts/verify-staging-guard.mjs && wrangler deploy --env staging"
+  },
+  "dependencies": {
+    "@simplewebauthn/server": "^14.1.0"
+  }
+}

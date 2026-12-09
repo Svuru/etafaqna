@@ -1,0 +1,15 @@
+{
+  "name": "egy-cloud-whatsapp-verifier",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-cost inbound Meta WhatsApp Cloud API verification worker for Etafaqna",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

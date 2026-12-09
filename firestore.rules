@@ -34,17 +34,100 @@ service cloud.firestore {
       return s in ['DRAFT', 'PENDING_APPROVALS', 'SIGNED', 'COMPLETED'];
     }
 
+    function isValidDocumentCategory(c) {
+      return c in ['RENTAL', 'EMPLOYMENT', 'PERSONAL', 'FINANCIAL', 'LEGAL', 'GENERAL'];
+    }
+
+    function isValidDocumentTags(tags) {
+      return tags is list &&
+             tags.size() <= 10 &&
+             (tags.size() < 1 || (tags[0] is string && tags[0].size() >= 1 && tags[0].size() <= 32)) &&
+             (tags.size() < 2 || (tags[1] is string && tags[1].size() >= 1 && tags[1].size() <= 32)) &&
+             (tags.size() < 3 || (tags[2] is string && tags[2].size() >= 1 && tags[2].size() <= 32)) &&
+             (tags.size() < 4 || (tags[3] is string && tags[3].size() >= 1 && tags[3].size() <= 32)) &&
+             (tags.size() < 5 || (tags[4] is string && tags[4].size() >= 1 && tags[4].size() <= 32)) &&
+             (tags.size() < 6 || (tags[5] is string && tags[5].size() >= 1 && tags[5].size() <= 32)) &&
+             (tags.size() < 7 || (tags[6] is string && tags[6].size() >= 1 && tags[6].size() <= 32)) &&
+             (tags.size() < 8 || (tags[7] is string && tags[7].size() >= 1 && tags[7].size() <= 32)) &&
+             (tags.size() < 9 || (tags[8] is string && tags[8].size() >= 1 && tags[8].size() <= 32)) &&
+             (tags.size() < 10 || (tags[9] is string && tags[9].size() >= 1 && tags[9].size() <= 32));
+    }
+
+    function isValidSha256Hex(h) {
+      return h is string && h.size() == 64 && h.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidSha256List(hashes) {
+      return hashes is list &&
+             hashes.size() <= 10 &&
+             (hashes.size() < 1 || isValidSha256Hex(hashes[0])) &&
+             (hashes.size() < 2 || isValidSha256Hex(hashes[1])) &&
+             (hashes.size() < 3 || isValidSha256Hex(hashes[2])) &&
+             (hashes.size() < 4 || isValidSha256Hex(hashes[3])) &&
+             (hashes.size() < 5 || isValidSha256Hex(hashes[4])) &&
+             (hashes.size() < 6 || isValidSha256Hex(hashes[5])) &&
+             (hashes.size() < 7 || isValidSha256Hex(hashes[6])) &&
+             (hashes.size() < 8 || isValidSha256Hex(hashes[7])) &&
+             (hashes.size() < 9 || isValidSha256Hex(hashes[8])) &&
+             (hashes.size() < 10 || isValidSha256Hex(hashes[9]));
+    }
+
+    function hasMemberApproval(contractId, uid, ver, snapHash) {
+      return exists(/databases/$(database)/documents/contracts/$(contractId)/approvals/$(uid + '_v' + ver)) &&
+             get(/databases/$(database)/documents/contracts/$(contractId)/approvals/$(uid + '_v' + ver)).data.status == 'ACTIVE' &&
+             get(/databases/$(database)/documents/contracts/$(contractId)/approvals/$(uid + '_v' + ver)).data.snapshotHash == snapHash;
+    }
+
+    function hasTwoValidSignaturesAndApprovals(contractId, ext, ver) {
+      return ext.memberUids.size() >= 2 &&
+             exists(/databases/$(database)/documents/contracts/$(contractId)/signatures/$(ext.memberUids[0])) &&
+             exists(/databases/$(database)/documents/contracts/$(contractId)/signatures/$(ext.memberUids[1])) &&
+             hasMemberApproval(contractId, ext.memberUids[0], ver, ext.snapshotHash) &&
+             hasMemberApproval(contractId, ext.memberUids[1], ver, ext.snapshotHash);
+    }
+
+    function isValidAuthenticityRef(ref) {
+      return ref is string && ref.size() >= 10 && ref.size() <= 32 && ref.matches('^EC-[A-Z0-9-]+$');
+    }
+
     function isValidUserProfile(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
              data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
              (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 32)) &&
              (!('phoneVerified' in data) || (data.phoneVerified is bool)) &&
-             data.verificationStatus in ['unverified', 'verified_id_selfie'] &&
+             (!('whatsappVerified' in data) || (data.whatsappVerified is bool)) &&
+             (!('whatsappPhoneNumber' in data) || (data.whatsappPhoneNumber is string && data.whatsappPhoneNumber.size() <= 32)) &&
+             (!('whatsappPhoneHash' in data) || (data.whatsappPhoneHash is string && data.whatsappPhoneHash.size() <= 128)) &&
+             (!('whatsappVerifiedAt' in data) || (data.whatsappVerifiedAt is timestamp && data.whatsappVerifiedAt <= request.time)) &&
+             (!('verificationMethod' in data) || (data.verificationMethod is string && data.verificationMethod.size() <= 64)) &&
+             data.verificationStatus in ['unverified', 'pending_review', 'manually_reviewed', 'verified_id_selfie', 'rejected'] &&
              (!('verificationIdHash' in data) || (data.verificationIdHash is string && data.verificationIdHash.size() <= 128)) &&
+             (!('identityDocType' in data) || (data.identityDocType in ['EGYPT_NATIONAL_ID', 'PASSPORT', 'OTHER_ID'])) &&
+             (!('identityDocumentDigest' in data) || (data.identityDocumentDigest is string && data.identityDocumentDigest.size() <= 128)) &&
+             (!('identityReviewNote' in data) || (data.identityReviewNote is string && data.identityReviewNote.size() <= 240)) &&
+             (!('totpEnabled' in data) || (data.totpEnabled is bool)) &&
+             (!('passkeyCount' in data) || (data.passkeyCount is int && data.passkeyCount >= 0 && data.passkeyCount <= 50)) &&
+             (!('privacyConsentAccepted' in data) || (data.privacyConsentAccepted is bool)) &&
+             (!('privacyConsentVersion' in data) || (data.privacyConsentVersion is string && data.privacyConsentVersion.size() <= 32)) &&
+             (!('privacyConsentAcceptedAtMs' in data) || (data.privacyConsentAcceptedAtMs is int && data.privacyConsentAcceptedAtMs >= 0)) &&
+             (!('securityAuditRetentionDays' in data) || (data.securityAuditRetentionDays is int && data.securityAuditRetentionDays >= 7 && data.securityAuditRetentionDays <= 365)) &&
+             (!('recoveryHoldUntilMs' in data) || (data.recoveryHoldUntilMs is int && data.recoveryHoldUntilMs >= 0)) &&
+             (!('lastRecoveryResetAtMs' in data) || (data.lastRecoveryResetAtMs is int && data.lastRecoveryResetAtMs >= 0)) &&
              (!('verifiedAt' in data) || (data.verifiedAt is timestamp && data.verifiedAt <= request.time)) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isCanonicalSpaceId(spaceId, memberUids) {
+      return memberUids is list &&
+             memberUids.size() == 2 &&
+             memberUids[0] is string &&
+             memberUids[1] is string &&
+             memberUids[0] != memberUids[1] &&
+             spaceId == (memberUids[0] < memberUids[1]
+               ? memberUids[0] + '_' + memberUids[1]
+               : memberUids[1] + '_' + memberUids[0]);
     }
 
     function isValidSpace(data) {
@@ -57,6 +140,46 @@ service cloud.firestore {
              data.partyEmails is list && data.partyEmails.size() == 2 &&
              data.partyEmails[0] is string && data.partyEmails[1] is string &&
              (!('lastContractTitle' in data) || (data.lastContractTitle is string && data.lastContractTitle.size() <= 120)) &&
+             (!('documentCount' in data) || (data.documentCount is int && data.documentCount >= 0 && data.documentCount <= 500)) &&
+             (!('paymentMemoCount' in data) || (data.paymentMemoCount is int && data.paymentMemoCount >= 0 && data.paymentMemoCount <= 500)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSpaceDocument(data) {
+      return isValidId(data.spaceId) &&
+             data.uploadedByUid is string && data.uploadedByUid.size() >= 1 && data.uploadedByUid.size() <= 128 &&
+             data.uploadedByName is string && data.uploadedByName.size() >= 1 && data.uploadedByName.size() <= 80 &&
+             data.memberUids is list && data.memberUids.size() == 2 &&
+             data.memberUids[0] is string && data.memberUids[1] is string &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 120 &&
+             data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 64 &&
+             data.sizeBytes is int && data.sizeBytes > 0 && data.sizeBytes <= 25000000 &&
+             data.sha256Hash is string && data.sha256Hash.size() >= 32 && data.sha256Hash.size() <= 128 &&
+             (!('previewBase64' in data) || (data.previewBase64 is string && data.previewBase64.size() <= 120000)) &&
+             (!('extractedText' in data) || (data.extractedText is string && data.extractedText.size() <= 20000)) &&
+             (!('category' in data) || isValidDocumentCategory(data.category)) &&
+             (!('tags' in data) || isValidDocumentTags(data.tags)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidPaymentMemo(data) {
+      return isValidId(data.spaceId) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 80 &&
+             data.memberUids is list && data.memberUids.size() == 2 &&
+             data.memberUids[0] is string && data.memberUids[1] is string &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.amount is number && data.amount > 0 &&
+             data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 16 &&
+             data.payerUid is string && data.payerUid.size() >= 1 && data.payerUid.size() <= 128 &&
+             data.payerName is string && data.payerName.size() >= 1 && data.payerName.size() <= 80 &&
+             (!('dueDate' in data) || (data.dueDate is string && data.dueDate.size() <= 20)) &&
+             data.status in ['PENDING', 'PAID'] &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 1000)) &&
+             (!('linkedContractId' in data) || isValidId(data.linkedContractId)) &&
+             (!('paidAt' in data) || (data.paidAt is timestamp && data.paidAt <= request.time)) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -67,6 +190,10 @@ service cloud.firestore {
              data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 80 &&
              data.contractTitle is string && data.contractTitle.size() >= 1 && data.contractTitle.size() <= 120 &&
              isValidContractType(data.contractType) &&
+             (!('invitedName' in data) || (data.invitedName is string && data.invitedName.size() <= 80)) &&
+             (!('invitedContact' in data) || (data.invitedContact is string && data.invitedContact.size() <= 120)) &&
+             (!('inviteChannel' in data) || (data.inviteChannel in ['LINK', 'EMAIL', 'PHONE'])) &&
+             (!('shareLink' in data) || (data.shareLink is string && data.shareLink.size() <= 240)) &&
              data.status in ['OPEN', 'CLOSED'] &&
              data.createdAt is timestamp && data.createdAt <= request.time;
     }
@@ -90,10 +217,69 @@ service cloud.firestore {
              (!('dueDate' in data) || (data.dueDate is string && data.dueDate.size() <= 20)) &&
              isValidContractStatus(data.status) &&
              data.snapshotHash is string && data.snapshotHash.size() >= 16 && data.snapshotHash.size() <= 128 &&
+             (!('version' in data) || (data.version is int && data.version >= 1 && data.version <= 1000)) &&
+             (!('attachmentHashes' in data) || (data.attachmentHashes is list && data.attachmentHashes.size() <= 50)) &&
+             (!('authenticityRefCode' in data) || isValidAuthenticityRef(data.authenticityRefCode)) &&
+             (!('requireFreshApproval' in data) || (data.requireFreshApproval is bool)) &&
              data.attachmentCount is int && data.attachmentCount >= 0 && data.attachmentCount <= 50 &&
              data.signatureCount is int && data.signatureCount >= 0 && data.signatureCount <= 10 &&
+             (!('category' in data) || isValidDocumentCategory(data.category)) &&
+             (!('tags' in data) || isValidDocumentTags(data.tags)) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPaymentReminder(data) {
+      return isValidId(data.spaceId) &&
+             (!('contractId' in data) || isValidId(data.contractId)) &&
+             data.contractTitle is string && data.contractTitle.size() >= 1 && data.contractTitle.size() <= 140 &&
+             (!('dueDate' in data) || (data.dueDate is string && data.dueDate.size() <= 20)) &&
+             (!('amount' in data) || (data.amount is number && data.amount >= 0)) &&
+             data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 16 &&
+             data.memberUids is list && data.memberUids.size() == 2 &&
+             data.memberUids[0] is string && data.memberUids[1] is string &&
+             data.triggeredByUid is string && data.triggeredByUid.size() >= 1 && data.triggeredByUid.size() <= 128 &&
+             data.triggeredByName is string && data.triggeredByName.size() >= 1 && data.triggeredByName.size() <= 80 &&
+             data.reminderType in ['AUTO_DUE', 'MANUAL_NUDGE'] &&
+             data.reminderKey is string && data.reminderKey.size() >= 1 && data.reminderKey.size() <= 140 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 300 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidSpaceActivityLog(data) {
+      return isValidId(data.spaceId) &&
+             data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80 &&
+             data.memberUids is list && data.memberUids.size() == 2 &&
+             data.memberUids[0] is string && data.memberUids[1] is string &&
+             data.eventType in [
+               'SPACE_CREATED', 'SPACE_VIEWED', 'CONTRACT_CREATED', 'PARTY_JOINED',
+               'SIGNATURE_ADDED', 'DOCUMENT_UPLOADED', 'DOCUMENT_VIEWED',
+               'DOCUMENT_ANNOTATED', 'DOCUMENT_DELETED', 'PAYMENT_MEMO_ADDED',
+               'PAYMENT_MEMO_PAID', 'REMINDER_SENT'
+             ] &&
+             (!('targetId' in data) || isValidId(data.targetId)) &&
+             (!('targetTitle' in data) || (data.targetTitle is string && data.targetTitle.size() <= 140)) &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 280 &&
+             data.deviceInfo is string && data.deviceInfo.size() >= 1 && data.deviceInfo.size() <= 100 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidDocumentAnnotation(data) {
+      return isValidId(data.spaceId) &&
+             isValidId(data.documentId) &&
+             data.memberUids is list && data.memberUids.size() == 2 &&
+             data.memberUids[0] is string && data.memberUids[1] is string &&
+             data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.annotationType in ['NOTE', 'HIGHLIGHT', 'STAMP'] &&
+             data.colorHex is string && data.colorHex.size() >= 4 && data.colorHex.size() <= 16 &&
+             data.xNorm is number && data.xNorm >= 0 && data.xNorm <= 1 &&
+             data.yNorm is number && data.yNorm >= 0 && data.yNorm <= 1 &&
+             (!('widthNorm' in data) || (data.widthNorm is number && data.widthNorm >= 0.02 && data.widthNorm <= 1)) &&
+             (!('heightNorm' in data) || (data.heightNorm is number && data.heightNorm >= 0.02 && data.heightNorm <= 1)) &&
+             data.text is string && data.text.size() <= 400 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
     function isValidSignature(data) {
@@ -106,10 +292,13 @@ service cloud.firestore {
              (!('phoneVerified' in data) || (data.phoneVerified is bool)) &&
              data.role in ['CREATOR', 'COUNTERPARTY'] &&
              data.signatureSvgPath is string && data.signatureSvgPath.size() >= 3 && data.signatureSvgPath.size() <= 25000 &&
+             (!('signatureImageBase64' in data) || (data.signatureImageBase64 is string && data.signatureImageBase64.size() <= 80000)) &&
+             (!('signatureHash' in data) || (data.signatureHash is string && data.signatureHash.size() >= 32 && data.signatureHash.size() <= 128)) &&
              data.deviceModel is string && data.deviceModel.size() >= 1 && data.deviceModel.size() <= 100 &&
-             data.verificationStatus in ['google_verified', 'verified_id_selfie'] &&
+             data.verificationStatus in ['google_verified', 'pending_review', 'manually_reviewed', 'verified_id_selfie', 'rejected'] &&
              (!('verificationProofHash' in data) || (data.verificationProofHash is string && data.verificationProofHash.size() <= 128)) &&
              data.contractHashAtSigning is string && data.contractHashAtSigning.size() >= 16 && data.contractHashAtSigning.size() <= 128 &&
+             (!('contractVersion' in data) || (data.contractVersion is int && data.contractVersion >= 1 && data.contractVersion <= 1000)) &&
              data.acceptedTerms == true &&
              data.signedAt is timestamp && data.signedAt <= request.time;
     }
@@ -124,22 +313,120 @@ service cloud.firestore {
              data.sizeBytes is int && data.sizeBytes > 0 && data.sizeBytes <= 25000000 &&
              data.sha256Hash is string && data.sha256Hash.size() >= 32 && data.sha256Hash.size() <= 128 &&
              (!('previewBase64' in data) || (data.previewBase64 is string && data.previewBase64.size() <= 120000)) &&
+             (!('extractedText' in data) || (data.extractedText is string && data.extractedText.size() <= 20000)) &&
+             (!('category' in data) || isValidDocumentCategory(data.category)) &&
+             (!('tags' in data) || isValidDocumentTags(data.tags)) &&
              data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
-    function isValidAuditLog(data) {
+    function isValidClientActivityLog(data) {
       return data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
              data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80 &&
              data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 10 &&
              data.memberUids[0] is string &&
-             data.action in ['CREATED', 'SENT_FOR_APPROVAL', 'PARTY_JOINED', 'ATTACHMENT_ADDED', 'ATTACHMENT_REMOVED', 'SIGNED', 'LOCKED', 'COMPLETED', 'VERIFICATION_LINKED', 'SPACE_LINKED'] &&
+             data.action in ['CREATED', 'SENT_FOR_APPROVAL', 'REVISED', 'AMENDMENT_CREATED', 'PARTY_JOINED', 'ATTACHMENT_ADDED', 'ATTACHMENT_REMOVED', 'SPACE_LINKED'] &&
+             (!('trustSource' in data) || data.trustSource == 'CLIENT_REPORTED') &&
              data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 240 &&
              data.snapshotHash is string && data.snapshotHash.size() >= 16 && data.snapshotHash.size() <= 128 &&
              data.deviceInfo is string && data.deviceInfo.size() >= 1 && data.deviceInfo.size() <= 100 &&
              data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
-    // 1. User Profiles (strictly owner-isolated PII, phone SMS status & ID verification status)
+    function isValidSecurityCredential(data) {
+      return data.uid is string && data.uid == request.auth.uid &&
+             data.label is string && data.label.size() >= 1 && data.label.size() <= 80 &&
+             data.mode in ['FIDO2_RP_CONFIGURED', 'LOCAL_KEYSTORE_FALLBACK'] &&
+             (!('hardwareBacking' in data) || (data.hardwareBacking in ['STRONGBOX', 'TRUSTED_ENVIRONMENT', 'SOFTWARE_OR_UNKNOWN', 'UNKNOWN'])) &&
+             (!('rpId' in data) || (data.rpId is string && data.rpId.size() <= 120)) &&
+             data.publicKeyFingerprint is string && data.publicKeyFingerprint.size() >= 8 && data.publicKeyFingerprint.size() <= 128 &&
+             (!('deviceName' in data) || (data.deviceName is string && data.deviceName.size() <= 100)) &&
+             data.active is bool &&
+             data.createdAtMs is int && data.createdAtMs >= 0 &&
+             (!('lastUsedAtMs' in data) || (data.lastUsedAtMs is int && data.lastUsedAtMs >= 0)) &&
+             (!('revokedAtMs' in data) || (data.revokedAtMs is int && data.revokedAtMs >= 0));
+    }
+
+    function isValidSecuritySession(data) {
+      return data.uid is string && data.uid == request.auth.uid &&
+             data.deviceLabel is string && data.deviceLabel.size() >= 1 && data.deviceLabel.size() <= 120 &&
+             data.platform is string && data.platform.size() >= 1 && data.platform.size() <= 64 &&
+             data.authMethod is string && data.authMethod.size() >= 1 && data.authMethod.size() <= 64 &&
+             data.active is bool &&
+             data.createdAtMs is int && data.createdAtMs >= 0 &&
+             data.lastActiveAtMs is int && data.lastActiveAtMs >= 0 &&
+             (!('lastFreshAuthAtMs' in data) || (data.lastFreshAuthAtMs is int && data.lastFreshAuthAtMs >= 0)) &&
+             (!('revokedAtMs' in data) || (data.revokedAtMs is int && data.revokedAtMs >= 0)) &&
+             (!('revokedReason' in data) || (data.revokedReason is string && data.revokedReason.size() <= 160));
+    }
+
+    function isValidClientSecurityEvent(data) {
+      return data.uid is string && data.uid == request.auth.uid &&
+             data.eventType is string && data.eventType.size() >= 1 && data.eventType.size() <= 64 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 64 &&
+             data.titleAr is string && data.titleAr.size() >= 1 && data.titleAr.size() <= 140 &&
+             data.detailAr is string && data.detailAr.size() <= 400 &&
+             data.severity in ['INFO', 'ALERT', 'CRITICAL'] &&
+             (!('trustSource' in data) || data.trustSource == 'CLIENT_REPORTED') &&
+             data.createdAtMs is int && data.createdAtMs >= 0;
+    }
+
+    function isValidQrChallenge(data) {
+      return data.purpose in [
+               'AGREEMENT_INVITATION',
+               'AGREEMENT_PARTICIPATION',
+               'CROSS_DEVICE_SESSION_AUTH',
+               'ACCOUNT_LINKING',
+               'IN_PERSON_CONFIRMATION',
+               'AGREEMENT_APPROVAL',
+               'AGREEMENT_AUTHENTICITY'
+             ] &&
+             data.issuerUid is string && data.issuerUid.size() >= 1 && data.issuerUid.size() <= 128 &&
+             (!('issuerDisplayName' in data) || (data.issuerDisplayName is string && data.issuerDisplayName.size() <= 80)) &&
+             (!('targetContractId' in data) || isValidId(data.targetContractId)) &&
+             (!('targetSessionId' in data) || isValidId(data.targetSessionId)) &&
+             (!('targetInviteCode' in data) || isValidInviteCode(data.targetInviteCode)) &&
+             (!('agreementSnapshotHash' in data) || (data.agreementSnapshotHash is string && data.agreementSnapshotHash.size() <= 128)) &&
+             (!('agreementVersion' in data) || (data.agreementVersion is int && data.agreementVersion >= 1)) &&
+             (!('authenticityRefCode' in data) || isValidAuthenticityRef(data.authenticityRefCode)) &&
+             !('tokenForCreatorQrOnly' in data) &&
+             data.status in ['ACTIVE', 'CONSUMED', 'EXPIRED', 'REVOKED'] &&
+             data.createdAtMs is int && data.createdAtMs >= 0 &&
+             data.expiresAtMs is int && data.expiresAtMs > data.createdAtMs;
+    }
+
+    function isValidAgreementApproval(data) {
+      return isValidId(data.contractId) &&
+             data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.approverName is string && data.approverName.size() >= 1 && data.approverName.size() <= 80 &&
+             data.snapshotHash is string && data.snapshotHash.size() >= 16 && data.snapshotHash.size() <= 128 &&
+             data.version is int && data.version >= 1 &&
+             (!('attachmentHashes' in data) || (data.attachmentHashes is list && data.attachmentHashes.size() <= 50)) &&
+             data.authMethod is string && data.authMethod.size() >= 1 && data.authMethod.size() <= 64 &&
+             data.status in ['ACTIVE', 'SUPERSEDED'] &&
+             data.approvedAtMs is int && data.approvedAtMs >= 0 &&
+             (!('supersededAtMs' in data) || (data.supersededAtMs is int && data.supersededAtMs >= 0));
+    }
+
+    function isValidAuthenticityProof(data) {
+      return isValidId(data.contractId) &&
+             data.agreementTitle is string && data.agreementTitle.size() >= 1 && data.agreementTitle.size() <= 140 &&
+             isValidContractType(data.contractType) &&
+             data.snapshotHash is string && data.snapshotHash.size() >= 16 && data.snapshotHash.size() <= 128 &&
+             (!('exportedPdfSha256' in data) || isValidSha256Hex(data.exportedPdfSha256)) &&
+             (!('exportedPdfSha256History' in data) || isValidSha256List(data.exportedPdfSha256History)) &&
+             data.version is int && data.version >= 1 &&
+             data.status is string && data.status.size() >= 1 && data.status.size() <= 32 &&
+             data.signatureCount is int && data.signatureCount >= 0 && data.signatureCount <= 10 &&
+             data.approvalCount is int && data.approvalCount >= 0 && data.approvalCount <= 50 &&
+             data.revoked is bool &&
+             data.updatedAtMs is int && data.updatedAtMs >= 0 &&
+             !('creatorEmail' in data) &&
+             !('creatorName' in data) &&
+             !('phoneNumber' in data) &&
+             !('terms' in data);
+    }
+
+    // 1. User Profiles (owner-isolated PII; verification statuses & server credentials are backend-managed only)
     match /users/{userId} {
       allow get, list: if isSignedIn() && request.auth.uid == userId;
 
@@ -147,8 +434,21 @@ service cloud.firestore {
                        isValidId(userId) &&
                        request.auth.uid == userId &&
                        incoming().userId == request.auth.uid &&
+                       incoming().verificationStatus == 'unverified' &&
+                       !('verifiedAt' in incoming()) &&
+                       !('verificationIdHash' in incoming()) &&
+                       !('identityDocType' in incoming()) &&
+                       !('identityDocumentDigest' in incoming()) &&
+                       !('identityReviewNote' in incoming()) &&
+                       !('totpEnabled' in incoming()) &&
+                       !('passkeyCount' in incoming()) &&
                        incoming().keys().hasAll(['userId', 'displayName', 'email', 'verificationStatus', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'phoneNumber', 'phoneVerified', 'verificationStatus', 'verificationIdHash', 'verifiedAt', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'verificationStatus',
+                         'privacyConsentAccepted', 'privacyConsentVersion',
+                         'privacyConsentAcceptedAtMs', 'securityAuditRetentionDays',
+                         'createdAt', 'updatedAt'
+                       ]) &&
                        isValidUserProfile(incoming());
 
       allow update: if isSignedIn() &&
@@ -156,21 +456,153 @@ service cloud.firestore {
                        request.auth.uid == userId &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
+                       incoming().verificationStatus == existing().verificationStatus &&
+                       !('verifiedAt' in incoming().diff(existing()).affectedKeys()) &&
                        isValidUserProfile(incoming()) &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'phoneNumber', 'phoneVerified', 'verificationStatus', 'verificationIdHash', 'verifiedAt', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'email',
+                         'privacyConsentAccepted', 'privacyConsentVersion',
+                         'privacyConsentAcceptedAtMs', 'securityAuditRetentionDays',
+                         'updatedAt'
+                       ]);
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /securityCredentials/{credId} {
+        allow get, list: if isSignedIn() && request.auth.uid == userId;
+        // Clients may only manage LOCAL_KEYSTORE_FALLBACK records; FIDO2_RP_CONFIGURED is Worker-only.
+        allow create: if isSignedIn() &&
+                         request.auth.uid == userId &&
+                         isValidId(credId) &&
+                         isValidSecurityCredential(incoming()) &&
+                         incoming().mode == 'LOCAL_KEYSTORE_FALLBACK';
+        allow update: if isSignedIn() &&
+                         request.auth.uid == userId &&
+                         isValidId(credId) &&
+                         isValidSecurityCredential(incoming()) &&
+                         existing().mode == 'LOCAL_KEYSTORE_FALLBACK' &&
+                         incoming().mode == 'LOCAL_KEYSTORE_FALLBACK';
+        allow delete: if isSignedIn() &&
+                         request.auth.uid == userId &&
+                         isValidId(credId) &&
+                         existing().mode == 'LOCAL_KEYSTORE_FALLBACK';
+      }
+
+      match /securitySessions/{sessionId} {
+        allow get, list: if isSignedIn() && request.auth.uid == userId;
+        allow create: if isSignedIn() && request.auth.uid == userId && isValidId(sessionId) && isValidSecuritySession(incoming());
+        allow update: if isSignedIn() &&
+                         request.auth.uid == userId &&
+                         isValidId(sessionId) &&
+                         existing().uid == request.auth.uid &&
+                         incoming().uid == existing().uid &&
+                         incoming().createdAtMs == existing().createdAtMs &&
+                         incoming().authMethod == existing().authMethod &&
+                         (existing().active == true || incoming().active == false) &&
+                         isValidSecuritySession(incoming());
+        allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(sessionId);
+      }
+
+      // Legacy securityAudit kept strictly read-only for backward compatibility (never deleted/migrated)
+      match /securityAudit/{eventId} {
+        allow get, list: if isSignedIn() && request.auth.uid == userId;
+        allow create, update, delete: if false;
+      }
+
+      // Server-authoritative security audit events (Worker-only writes)
+      match /trustedSecurityAudit/{eventId} {
+        allow get, list: if isSignedIn() && request.auth.uid == userId;
+        allow create, update, delete: if false;
+      }
+
+      // Client-reported device security telemetry (distinct from server-trusted audit records)
+      match /clientSecurityEvents/{eventId} {
+        allow get, list: if isSignedIn() && request.auth.uid == userId;
+        allow create: if isSignedIn() &&
+                         request.auth.uid == userId &&
+                         isValidId(eventId) &&
+                         incoming().keys().hasAll(['uid', 'eventType', 'category', 'titleAr', 'detailAr', 'severity', 'createdAtMs']) &&
+                         incoming().keys().hasOnly(['uid', 'eventType', 'category', 'titleAr', 'detailAr', 'severity', 'trustSource', 'createdAtMs']) &&
+                         isValidClientSecurityEvent(incoming());
+        allow update, delete: if false;
+      }
+
+      // Recovery & TOTP metadata is Worker-only (no offline client fallback mutations)
+      match /recoveryState/{docId} {
+        allow get, list: if isSignedIn() && request.auth.uid == userId;
+        allow create, update, delete: if false;
+      }
     }
 
-    // 2. Bilateral Shared Spaces (cloud workspace named after both parties for past & future contracts)
+    // 1b. Dynamic QR Challenges (Server-authoritative only via Cloudflare Worker)
+    match /qrChallenges/{challengeHash} {
+      allow read, write: if false;
+    }
+
+    // 1c. Standalone Agreement Authenticity Registry (Exact-Ref lookup read; Worker-only writes)
+    match /agreementAuthenticity/{refCode} {
+      allow get: if isValidAuthenticityRef(refCode);
+      allow list, create, update, delete: if false;
+    }
+
+    // 1d. Legacy WhatsApp Verification Challenges (archived owner read-only; no new client writes)
+    match /whatsappChallenges/{challengeId} {
+      allow get: if isSignedIn() && isValidId(challengeId) && (resource == null || resource.data.uid == request.auth.uid);
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    match /phoneClaims/{phoneHash} {
+      allow read, write: if false;
+    }
+
+    match /whatsappWebhookEvents/{eventId} {
+      allow read, write: if false;
+    }
+
+    match /whatsappVerificationAudit/{auditId} {
+      allow read, write: if false;
+    }
+
+    match /rateLimits/{bucketKey} {
+      allow read, write: if false;
+    }
+
+    // Server-only Secure ID Worker Collections (Admin Service Account REST API only)
+    match /secureIdServerTotp/{uid} {
+      allow read, write: if false;
+    }
+
+    match /secureIdServerRecovery/{uid} {
+      allow read, write: if false;
+    }
+
+    match /secureIdWebAuthnChallenges/{challengeId} {
+      allow read, write: if false;
+    }
+
+    match /secureIdWebAuthnCredentials/{credId} {
+      allow read, write: if false;
+    }
+
+    match /secureIdRateLimits/{bucketKey} {
+      allow read, write: if false;
+    }
+
+    match /secureIdStrongAuthGrants/{grantId} {
+      allow read, write: if false;
+    }
+
+    // 2. Bilateral Shared Spaces (uniquely identified by sorted user UIDs, holding contracts, documents & payment memos)
     match /spaces/{spaceId} {
       allow get, list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
 
       allow create: if isSignedIn() &&
                        isValidId(spaceId) &&
                        request.auth.uid in incoming().memberUids &&
+                       isCanonicalSpaceId(spaceId, incoming().memberUids) &&
                        incoming().keys().hasAll(['memberUids', 'title', 'partyNames', 'partyEmails', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['memberUids', 'title', 'partyNames', 'partyEmails', 'lastContractTitle', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['memberUids', 'title', 'partyNames', 'partyEmails', 'lastContractTitle', 'documentCount', 'paymentMemoCount', 'createdAt', 'updatedAt']) &&
                        isValidSpace(incoming());
 
       allow update: if isSignedIn() &&
@@ -179,21 +611,153 @@ service cloud.firestore {
                        incoming().memberUids == existing().memberUids &&
                        incoming().createdAt == existing().createdAt &&
                        isValidSpace(incoming()) &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'partyNames', 'partyEmails', 'lastContractTitle', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'partyNames', 'partyEmails', 'lastContractTitle', 'documentCount', 'paymentMemoCount', 'updatedAt']);
 
       allow delete: if false;
+
+      // 2a. Shared Space Documents (scanned deeds, IDs, receipts, PDFs)
+      match /documents/{docId} {
+        allow get, list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(docId) &&
+                         incoming().spaceId == spaceId &&
+                         incoming().uploadedByUid == request.auth.uid &&
+                         incoming().keys().hasAll(['spaceId', 'uploadedByUid', 'uploadedByName', 'memberUids', 'title', 'fileName', 'mimeType', 'sizeBytes', 'sha256Hash', 'createdAt']) &&
+                         incoming().keys().hasOnly(['spaceId', 'uploadedByUid', 'uploadedByName', 'memberUids', 'title', 'fileName', 'mimeType', 'sizeBytes', 'sha256Hash', 'previewBase64', 'extractedText', 'category', 'tags', 'createdAt']) &&
+                         isValidSpaceDocument(incoming()) &&
+                         request.auth.uid in get(/databases/$(database)/documents/spaces/$(spaceId)).data.memberUids &&
+                         incoming().memberUids == get(/databases/$(database)/documents/spaces/$(spaceId)).data.memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(docId) &&
+                         request.auth.uid in existing().memberUids &&
+                         incoming().spaceId == existing().spaceId &&
+                         incoming().uploadedByUid == existing().uploadedByUid &&
+                         incoming().memberUids == existing().memberUids &&
+                         incoming().sha256Hash == existing().sha256Hash &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidSpaceDocument(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['category', 'tags']);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(docId) &&
+                         existing().uploadedByUid == request.auth.uid &&
+                         request.auth.uid in existing().memberUids;
+      }
+
+      // 2b. Shared Space Payment Memos (installments, IOU notes, settlement confirmations)
+      match /paymentMemos/{memoId} {
+        allow get, list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(memoId) &&
+                         incoming().spaceId == spaceId &&
+                         incoming().createdByUid == request.auth.uid &&
+                         incoming().keys().hasAll(['spaceId', 'createdByUid', 'createdByName', 'memberUids', 'title', 'amount', 'currency', 'payerUid', 'payerName', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['spaceId', 'createdByUid', 'createdByName', 'memberUids', 'title', 'amount', 'currency', 'payerUid', 'payerName', 'dueDate', 'status', 'note', 'linkedContractId', 'paidAt', 'createdAt', 'updatedAt']) &&
+                         isValidPaymentMemo(incoming()) &&
+                         request.auth.uid in get(/databases/$(database)/documents/spaces/$(spaceId)).data.memberUids &&
+                         incoming().memberUids == get(/databases/$(database)/documents/spaces/$(spaceId)).data.memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(memoId) &&
+                         request.auth.uid in existing().memberUids &&
+                         incoming().spaceId == existing().spaceId &&
+                         incoming().createdByUid == existing().createdByUid &&
+                         incoming().memberUids == existing().memberUids &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidPaymentMemo(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'paidAt', 'updatedAt']);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(memoId) &&
+                         existing().createdByUid == request.auth.uid &&
+                         existing().status == 'PENDING';
+      }
+
+      // 2c. Bilateral Payment Reminders (synchronized to both parties in the Shared Space)
+      match /paymentReminders/{reminderId} {
+        allow get, list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(reminderId) &&
+                         incoming().spaceId == spaceId &&
+                         incoming().triggeredByUid == request.auth.uid &&
+                         incoming().keys().hasAll(['spaceId', 'contractTitle', 'currency', 'memberUids', 'triggeredByUid', 'triggeredByName', 'reminderType', 'reminderKey', 'message', 'createdAt']) &&
+                         incoming().keys().hasOnly(['spaceId', 'contractId', 'contractTitle', 'dueDate', 'amount', 'currency', 'memberUids', 'triggeredByUid', 'triggeredByName', 'reminderType', 'reminderKey', 'message', 'createdAt']) &&
+                         isValidPaymentReminder(incoming()) &&
+                         request.auth.uid in get(/databases/$(database)/documents/spaces/$(spaceId)).data.memberUids &&
+                         incoming().memberUids == get(/databases/$(database)/documents/spaces/$(spaceId)).data.memberUids;
+
+        allow update, delete: if false;
+      }
+
+      // 2d. Immutable Shared Space Activity Log (uploads, signatures, views, annotations, payments)
+      match /activityLogs/{logId} {
+        allow get, list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(logId) &&
+                         incoming().spaceId == spaceId &&
+                         incoming().actorUid == request.auth.uid &&
+                         incoming().keys().hasAll(['spaceId', 'actorUid', 'actorName', 'memberUids', 'eventType', 'summary', 'deviceInfo', 'createdAt']) &&
+                         incoming().keys().hasOnly(['spaceId', 'actorUid', 'actorName', 'memberUids', 'eventType', 'targetId', 'targetTitle', 'summary', 'deviceInfo', 'createdAt']) &&
+                         isValidSpaceActivityLog(incoming()) &&
+                         request.auth.uid in get(/databases/$(database)/documents/spaces/$(spaceId)).data.memberUids &&
+                         incoming().memberUids == get(/databases/$(database)/documents/spaces/$(spaceId)).data.memberUids;
+
+        allow update, delete: if false;
+      }
+
+      // 2e. Shared Space Document Annotations (digital notes, highlights, and official stamps)
+      match /documentAnnotations/{annotationId} {
+        allow get, list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(annotationId) &&
+                         incoming().spaceId == spaceId &&
+                         incoming().authorUid == request.auth.uid &&
+                         incoming().keys().hasAll(['spaceId', 'documentId', 'memberUids', 'authorUid', 'authorName', 'annotationType', 'colorHex', 'xNorm', 'yNorm', 'text', 'createdAt']) &&
+                         incoming().keys().hasOnly(['spaceId', 'documentId', 'memberUids', 'authorUid', 'authorName', 'annotationType', 'colorHex', 'xNorm', 'yNorm', 'widthNorm', 'heightNorm', 'text', 'createdAt']) &&
+                         isValidDocumentAnnotation(incoming()) &&
+                         request.auth.uid in get(/databases/$(database)/documents/spaces/$(spaceId)).data.memberUids &&
+                         incoming().memberUids == get(/databases/$(database)/documents/spaces/$(spaceId)).data.memberUids &&
+                         exists(/databases/$(database)/documents/spaces/$(spaceId)/documents/$(incoming().documentId));
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(annotationId) &&
+                         existing().authorUid == request.auth.uid &&
+                         (request.auth.uid in existing().memberUids);
+      }
     }
 
-    // 3. Secret Invite Lookup (get by exact secret code only; never list)
+    // 3. Secret Invite Lookup (get by exact code; list scoped only to creator or matching email/phone recipient)
     match /invites/{inviteCode} {
       allow get: if isSignedIn() && isValidInviteCode(inviteCode);
-      allow list: if false;
+      allow list: if isSignedIn() && (
+        resource.data.creatorId == request.auth.uid ||
+        (request.auth.token.email != null && resource.data.invitedContact == request.auth.token.email) ||
+        (request.auth.token.phone_number != null && resource.data.invitedContact == request.auth.token.phone_number)
+      );
 
       allow create: if isSignedIn() &&
                        isValidInviteCode(inviteCode) &&
                        incoming().creatorId == request.auth.uid &&
                        incoming().keys().hasAll(['contractId', 'creatorId', 'creatorName', 'contractTitle', 'contractType', 'status', 'createdAt']) &&
-                       incoming().keys().hasOnly(['contractId', 'creatorId', 'creatorName', 'contractTitle', 'contractType', 'status', 'createdAt']) &&
+                       incoming().keys().hasOnly(['contractId', 'creatorId', 'creatorName', 'contractTitle', 'contractType', 'invitedName', 'invitedContact', 'inviteChannel', 'shareLink', 'status', 'createdAt']) &&
                        isValidInvite(incoming()) &&
                        exists(/databases/$(database)/documents/contracts/$(incoming().contractId));
 
@@ -204,7 +768,7 @@ service cloud.firestore {
                        incoming().contractId == existing().contractId &&
                        incoming().createdAt == existing().createdAt &&
                        isValidInvite(incoming()) &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'contractTitle']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'contractTitle', 'invitedName', 'invitedContact', 'inviteChannel', 'shareLink']);
 
       allow delete: if isSignedIn() && isValidInviteCode(inviteCode) && existing().creatorId == request.auth.uid;
     }
@@ -230,68 +794,92 @@ service cloud.firestore {
                        incoming().signatureCount == 0 &&
                        incoming().attachmentCount == 0 &&
                        incoming().keys().hasAll(['creatorId', 'creatorName', 'creatorEmail', 'memberUids', 'inviteCode', 'contractType', 'title', 'terms', 'currency', 'status', 'snapshotHash', 'attachmentCount', 'signatureCount', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['creatorId', 'creatorName', 'creatorEmail', 'memberUids', 'spaceId', 'inviteCode', 'invitedPartyName', 'invitedPartyContact', 'requirePhoneVerification', 'contractType', 'title', 'terms', 'amount', 'currency', 'dueDate', 'status', 'snapshotHash', 'attachmentCount', 'signatureCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['creatorId', 'creatorName', 'creatorEmail', 'memberUids', 'spaceId', 'inviteCode', 'invitedPartyName', 'invitedPartyContact', 'requirePhoneVerification', 'requireFreshApproval', 'contractType', 'title', 'terms', 'amount', 'currency', 'dueDate', 'status', 'snapshotHash', 'version', 'attachmentHashes', 'authenticityRefCode', 'attachmentCount', 'signatureCount', 'category', 'tags', 'createdAt', 'updatedAt']) &&
                        isValidContract(incoming());
+
+    function isValidContractUpdate(contractId) {
+      let inc = request.resource.data;
+      let ext = resource.data;
+      let diffKeys = inc.diff(ext).affectedKeys();
+      return (
+        // Allow linking any existing bilateral contract (including past completed ones) to its verified SharedSpace
+        (
+          diffKeys.hasOnly(['spaceId', 'updatedAt']) &&
+          request.auth.uid in ext.memberUids &&
+          ext.memberUids.size() == 2 &&
+          ('spaceId' in inc) &&
+          isValidId(inc.spaceId) &&
+          inc.updatedAt is timestamp && inc.updatedAt <= request.time &&
+          exists(/databases/$(database)/documents/spaces/$(inc.spaceId)) &&
+          ext.memberUids.hasAll(get(/databases/$(database)/documents/spaces/$(inc.spaceId)).data.memberUids)
+        ) ||
+        (
+          ext.status != 'COMPLETED' &&
+          (
+            // Authoritative signature count and SIGNED/COMPLETED lifecycle transitions are Worker-only.
+            // Actions 1, 1b, 2, 3, 6: Match action predicates first, then validate full contract schema once
+            (
+              // Action 1: Creator edits pre-completion terms (DRAFT or PENDING_APPROVALS), advancing version & snapshotHash and resetting signatureCount to 0 (historical signatures stay intact in subcollection)
+              (
+                diffKeys.hasOnly(['invitedPartyName', 'invitedPartyContact', 'requirePhoneVerification', 'requireFreshApproval', 'contractType', 'title', 'terms', 'amount', 'currency', 'dueDate', 'status', 'snapshotHash', 'version', 'authenticityRefCode', 'signatureCount', 'category', 'tags', 'updatedAt']) &&
+                ext.creatorId == request.auth.uid &&
+                inc.signatureCount == 0 &&
+                ext.status in ['DRAFT', 'PENDING_APPROVALS'] &&
+                inc.status in ['DRAFT', 'PENDING_APPROVALS'] &&
+                inc.snapshotHash != ext.snapshotHash &&
+                inc.version == (('version' in ext) ? ext.version + 1 : 2)
+              ) ||
+              // Action 1b: Creator sets/updates invited counterparty contact before they join
+              (
+                diffKeys.hasOnly(['invitedPartyName', 'invitedPartyContact', 'updatedAt']) &&
+                ext.creatorId == request.auth.uid &&
+                inc.signatureCount == ext.signatureCount &&
+                ext.memberUids.size() < 2 &&
+                ext.status in ['DRAFT', 'PENDING_APPROVALS']
+              ) ||
+              // Action 2: Invited counterparty joins via contractId from secret invite lookup (and optionally links spaceId)
+              (
+                diffKeys.hasOnly(['memberUids', 'status', 'spaceId', 'updatedAt']) &&
+                !(request.auth.uid in ext.memberUids) &&
+                ext.status in ['DRAFT', 'PENDING_APPROVALS'] &&
+                request.auth.uid in inc.memberUids &&
+                inc.memberUids.hasAll(ext.memberUids) &&
+                inc.memberUids.size() == ext.memberUids.size() + 1 &&
+                inc.status == 'PENDING_APPROVALS' &&
+                inc.snapshotHash == ext.snapshotHash &&
+                inc.signatureCount == ext.signatureCount
+              ) ||
+              // Action 3: Any member updates attachments/hashes/version while unlocked (resets signatureCount to 0 when snapshotHash advances version)
+              (
+                diffKeys.hasOnly(['attachmentCount', 'attachmentHashes', 'snapshotHash', 'version', 'authenticityRefCode', 'signatureCount', 'updatedAt']) &&
+                request.auth.uid in ext.memberUids &&
+                ext.status in ['DRAFT', 'PENDING_APPROVALS'] &&
+                inc.status == ext.status &&
+                (!('version' in ext) || !('version' in inc) || inc.version >= ext.version) &&
+                (
+                  (inc.snapshotHash == ext.snapshotHash && inc.signatureCount == ext.signatureCount) ||
+                  (inc.snapshotHash != ext.snapshotHash && inc.version == (('version' in ext) ? ext.version + 1 : 2) && inc.signatureCount == 0)
+                )
+              ) ||
+              // Action 6: Any member updates category or tags while contract is not completed
+              (
+                diffKeys.hasOnly(['category', 'tags', 'updatedAt']) &&
+                inc.signatureCount == ext.signatureCount &&
+                request.auth.uid in ext.memberUids
+              )
+            ) &&
+            isValidContract(inc)
+          )
+        )
+      );
+    }
 
       allow update: if isSignedIn() &&
                        isValidId(contractId) &&
-                       isValidContract(incoming()) &&
-                       incoming().creatorId == existing().creatorId &&
-                       incoming().inviteCode == existing().inviteCode &&
-                       incoming().createdAt == existing().createdAt && (
-                         // Allow linking any existing bilateral contract (including past completed ones) to its verified SharedSpace
-                         (
-                           request.auth.uid in existing().memberUids &&
-                           existing().memberUids.size() == 2 &&
-                           ('spaceId' in incoming()) &&
-                           exists(/databases/$(database)/documents/spaces/$(incoming().spaceId)) &&
-                           existing().memberUids.hasAll(get(/databases/$(database)/documents/spaces/$(incoming().spaceId)).data.memberUids) &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['spaceId', 'updatedAt'])
-                         ) ||
-                         (
-                           existing().status != 'COMPLETED' && (
-                             // Action 1: Creator edits draft/pending terms before any signature is cast
-                             (
-                               existing().creatorId == request.auth.uid &&
-                               existing().signatureCount == 0 &&
-                               existing().status in ['DRAFT', 'PENDING_APPROVALS'] &&
-                               incoming().status in ['DRAFT', 'PENDING_APPROVALS'] &&
-                               incoming().diff(existing()).affectedKeys().hasOnly(['invitedPartyName', 'invitedPartyContact', 'requirePhoneVerification', 'contractType', 'title', 'terms', 'amount', 'currency', 'dueDate', 'status', 'snapshotHash', 'updatedAt'])
-                             ) ||
-                             // Action 2: Invited counterparty joins via contractId from secret invite lookup (and optionally links spaceId)
-                             (
-                               !(request.auth.uid in existing().memberUids) &&
-                               existing().status in ['DRAFT', 'PENDING_APPROVALS'] &&
-                               request.auth.uid in incoming().memberUids &&
-                               incoming().memberUids.hasAll(existing().memberUids) &&
-                               incoming().memberUids.size() == existing().memberUids.size() + 1 &&
-                               incoming().status == 'PENDING_APPROVALS' &&
-                               incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'status', 'spaceId', 'updatedAt'])
-                             ) ||
-                             // Action 3: Any member updates attachmentCount while unlocked
-                             (
-                               request.auth.uid in existing().memberUids &&
-                               existing().status in ['DRAFT', 'PENDING_APPROVALS'] &&
-                               incoming().diff(existing()).affectedKeys().hasOnly(['attachmentCount', 'updatedAt'])
-                             ) ||
-                             // Action 4: Any member records signature count & transitions to PENDING_APPROVALS or SIGNED
-                             (
-                               request.auth.uid in existing().memberUids &&
-                               existing().status in ['DRAFT', 'PENDING_APPROVALS', 'SIGNED'] &&
-                               incoming().signatureCount == existing().signatureCount + 1 &&
-                               incoming().status in ['PENDING_APPROVALS', 'SIGNED'] &&
-                               incoming().diff(existing()).affectedKeys().hasOnly(['signatureCount', 'status', 'updatedAt'])
-                             ) ||
-                             // Action 5: Mark signed contract as COMPLETED (terminal state)
-                             (
-                               request.auth.uid in existing().memberUids &&
-                               existing().status == 'SIGNED' &&
-                               incoming().status == 'COMPLETED' &&
-                               incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-                             )
-                           )
-                         )
-                       );
+                       request.resource.data.creatorId == resource.data.creatorId &&
+                       request.resource.data.inviteCode == resource.data.inviteCode &&
+                       request.resource.data.createdAt == resource.data.createdAt &&
+                       isValidContractUpdate(contractId);
 
       allow delete: if isSignedIn() &&
                        isValidId(contractId) &&
@@ -299,34 +887,14 @@ service cloud.firestore {
                        existing().signatureCount == 0 &&
                        existing().status == 'DRAFT';
 
-      // 4a. Immutable Digital Signatures (creator may sync memberUids when new party joins)
+      // 4a. Immutable Digital Signatures (read-only for contract members; Worker-only creation & sync)
       match /signatures/{signerUid} {
         allow get: if isSignedIn() && (
           request.auth.uid in resource.data.memberUids ||
           request.auth.uid in get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids
         );
         allow list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
-
-        allow create: if isSignedIn() &&
-                         isValidId(contractId) &&
-                         isValidId(signerUid) &&
-                         signerUid == request.auth.uid &&
-                         incoming().userId == request.auth.uid &&
-                         incoming().keys().hasAll(['userId', 'memberUids', 'signerName', 'signerEmail', 'role', 'signatureSvgPath', 'deviceModel', 'verificationStatus', 'contractHashAtSigning', 'acceptedTerms', 'signedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'memberUids', 'signerName', 'signerEmail', 'verifiedPhone', 'phoneVerified', 'role', 'signatureSvgPath', 'deviceModel', 'verificationStatus', 'verificationProofHash', 'contractHashAtSigning', 'acceptedTerms', 'signedAt']) &&
-                         isValidSignature(incoming()) &&
-                         request.auth.uid in get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids &&
-                         get(/databases/$(database)/documents/contracts/$(contractId)).data.status in ['DRAFT', 'PENDING_APPROVALS', 'SIGNED'];
-
-        allow update: if isSignedIn() &&
-                         isValidId(contractId) &&
-                         isValidId(signerUid) &&
-                         isValidSignature(incoming()) &&
-                         get(/databases/$(database)/documents/contracts/$(contractId)).data.creatorId == request.auth.uid &&
-                         incoming().memberUids.hasAll(existing().memberUids) &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids']);
-
-        allow delete: if false;
+        allow create, update, delete: if false;
       }
 
       // 4b. Captured Document Photos & PDFs
@@ -338,7 +906,7 @@ service cloud.firestore {
                          isValidId(attachmentId) &&
                          incoming().uploadedByUid == request.auth.uid &&
                          incoming().keys().hasAll(['uploadedByUid', 'uploadedByName', 'memberUids', 'fileName', 'mimeType', 'sizeBytes', 'sha256Hash', 'createdAt']) &&
-                         incoming().keys().hasOnly(['uploadedByUid', 'uploadedByName', 'memberUids', 'fileName', 'mimeType', 'sizeBytes', 'sha256Hash', 'previewBase64', 'createdAt']) &&
+                         incoming().keys().hasOnly(['uploadedByUid', 'uploadedByName', 'memberUids', 'fileName', 'mimeType', 'sizeBytes', 'sha256Hash', 'previewBase64', 'extractedText', 'category', 'tags', 'createdAt']) &&
                          isValidAttachment(incoming()) &&
                          request.auth.uid in get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids &&
                          get(/databases/$(database)/documents/contracts/$(contractId)).data.status in ['DRAFT', 'PENDING_APPROVALS'];
@@ -346,10 +914,20 @@ service cloud.firestore {
         allow update: if isSignedIn() &&
                          isValidId(contractId) &&
                          isValidId(attachmentId) &&
-                         isValidAttachment(incoming()) &&
-                         get(/databases/$(database)/documents/contracts/$(contractId)).data.creatorId == request.auth.uid &&
-                         incoming().memberUids.hasAll(existing().memberUids) &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids']);
+                         isValidAttachment(incoming()) && (
+                           (
+                             get(/databases/$(database)/documents/contracts/$(contractId)).data.creatorId == request.auth.uid &&
+                             incoming().memberUids.hasAll(existing().memberUids) &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['memberUids'])
+                           ) || (
+                             request.auth.uid in existing().memberUids &&
+                             incoming().uploadedByUid == existing().uploadedByUid &&
+                             incoming().sha256Hash == existing().sha256Hash &&
+                             incoming().createdAt == existing().createdAt &&
+                             get(/databases/$(database)/documents/contracts/$(contractId)).data.status in ['DRAFT', 'PENDING_APPROVALS'] &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['category', 'tags'])
+                           )
+                         );
 
         allow delete: if isSignedIn() &&
                          isValidId(contractId) &&
@@ -358,28 +936,49 @@ service cloud.firestore {
                          get(/databases/$(database)/documents/contracts/$(contractId)).data.status in ['DRAFT', 'PENDING_APPROVALS'];
       }
 
-      // 4c. Append-only Audit Trail
+      // 4c-legacy. Historical Audit Trail kept read-only without deleting/migrating old records
       match /auditLogs/{logId} {
         allow get, list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
+        allow create, update, delete: if false;
+      }
+
+      // 4c-trusted. Server-authoritative Contract Audit Trail (Worker-only writes)
+      match /trustedAuditLogs/{logId} {
+        allow get: if isSignedIn() && (
+          request.auth.uid in resource.data.memberUids ||
+          request.auth.uid in get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids
+        );
+        allow list: if isSignedIn() && (
+          request.auth.uid in resource.data.memberUids ||
+          request.auth.uid in get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids
+        );
+        allow create, update, delete: if false;
+      }
+
+      // 4c-client. Client-reported Non-Authoritative Activity Trail (never allowed to emit SIGNED/LOCKED/COMPLETED)
+      match /clientActivityLogs/{logId} {
+        allow get, list: if isSignedIn() && (
+          request.auth.uid in resource.data.memberUids ||
+          request.auth.uid in get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids
+        );
 
         allow create: if isSignedIn() &&
                          isValidId(contractId) &&
                          isValidId(logId) &&
                          incoming().actorUid == request.auth.uid &&
                          incoming().keys().hasAll(['actorUid', 'actorName', 'memberUids', 'action', 'summary', 'snapshotHash', 'deviceInfo', 'createdAt']) &&
-                         incoming().keys().hasOnly(['actorUid', 'actorName', 'memberUids', 'action', 'summary', 'snapshotHash', 'deviceInfo', 'createdAt']) &&
-                         isValidAuditLog(incoming()) &&
+                         incoming().keys().hasOnly(['actorUid', 'actorName', 'memberUids', 'action', 'summary', 'snapshotHash', 'deviceInfo', 'trustSource', 'createdAt']) &&
+                         isValidClientActivityLog(incoming()) &&
                          request.auth.uid in get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids;
 
-        allow update: if isSignedIn() &&
-                         isValidId(contractId) &&
-                         isValidId(logId) &&
-                         isValidAuditLog(incoming()) &&
-                         get(/databases/$(database)/documents/contracts/$(contractId)).data.creatorId == request.auth.uid &&
-                         incoming().memberUids.hasAll(existing().memberUids) &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids']);
+        allow update, delete: if false;
+      }
 
-        allow delete: if false;
+      // 4d. Versioned Explicit Agreement Approvals (read-only for contract members; Worker-only creation)
+      match /approvals/{approvalId} {
+        allow get, list: if isSignedIn() &&
+                              request.auth.uid in get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids;
+        allow create, update, delete: if false;
       }
     }
   }

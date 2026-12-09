@@ -1,8 +1,13 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +17,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,6 +29,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.ButtonDefaults
@@ -36,10 +41,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -49,19 +56,14 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.ContractRecord
 import com.example.data.ContractStatus
-import com.example.ui.theme.CardBorder
-import com.example.ui.theme.CardWhite
 import com.example.ui.theme.DmSansFontFamily
 import com.example.ui.theme.DueSoonColor
-import com.example.ui.theme.GreenPrimary
-import com.example.ui.theme.GreenTintBadge
 import com.example.ui.theme.InkDetails
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.OrangePillBg
-import com.example.ui.theme.OrangePillFg
+import com.example.ui.theme.LocalAnimationsEnabled
+import com.example.ui.theme.LocalAppPalette
 import com.example.ui.theme.OverdueColor
-import com.example.ui.theme.SoftSurface
 import com.example.ui.theme.TajawalFontFamily
 import com.example.util.AgreementFormatters
 import com.example.util.DueUrgency
@@ -71,28 +73,44 @@ import com.example.util.DueUrgency
 fun ContractCard(
     contract: ContractRecord,
     currentUserId: String,
+    matchedOcrHint: String? = null,
     onOpenDetail: () -> Unit,
     onShareInvite: () -> Unit,
     onEditDraft: () -> Unit,
     onDeleteDraft: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalAppPalette.current
+    val animationsEnabled = LocalAnimationsEnabled.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (animationsEnabled && isPressed) 0.985f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "card_press_scale"
+    )
+
     val type = contract.typeEnum
     val status = contract.statusEnum
     val isCreator = contract.creatorId == currentUserId
-    val canEdit = isCreator && !status.isLockedForEdits && contract.signatureCount == 0L
+    val canEdit = isCreator && !status.isLockedForEdits
     val canDelete = isCreator && status == ContractStatus.DRAFT && contract.signatureCount == 0L
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .scale(scale)
             .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onOpenDetail)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(),
+                onClick = onOpenDetail
+            )
             .testTag("contract_card_${contract.id}"),
         shape = RoundedCornerShape(16.dp),
-        color = CardWhite,
-        border = BorderStroke(1.dp, CardBorder),
-        shadowElevation = 1.dp
+        color = palette.surface.copy(alpha = 0.96f),
+        border = BorderStroke(1.dp, palette.cardBorder),
+        shadowElevation = 2.dp
     ) {
         Column(
             modifier = Modifier
@@ -215,6 +233,36 @@ fun ContractCard(
                             lineHeight = 19.sp
                         )
                     }
+
+                    if (!matchedOcrHint.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = palette.primaryTint,
+                            modifier = Modifier.testTag("contract_ocr_match_hint_${contract.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DocumentScanner,
+                                    contentDescription = "تطابق نص المستند",
+                                    tint = palette.primaryDark,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "نص المستند: $matchedOcrHint",
+                                    fontFamily = TajawalFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 11.sp,
+                                    color = palette.primaryDark,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -226,14 +274,14 @@ fun ContractCard(
                 contract.amount?.let { amt ->
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = OrangePillBg
+                        color = palette.secondaryTint
                     ) {
                         Text(
                             text = "${AgreementFormatters.formatAmount(amt)} ${contract.currency}",
                             fontFamily = TajawalFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
-                            color = OrangePillFg,
+                            color = palette.secondaryFg,
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                         )
                     }
@@ -252,7 +300,7 @@ fun ContractCard(
                         }
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = SoftSurface
+                            color = palette.softSurface
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -279,7 +327,7 @@ fun ContractCard(
 
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = GreenTintBadge
+                    color = palette.primaryTint
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -289,7 +337,7 @@ fun ContractCard(
                         Icon(
                             imageVector = Icons.Outlined.Draw,
                             contentDescription = null,
-                            tint = GreenPrimary,
+                            tint = palette.primary,
                             modifier = Modifier.size(12.dp)
                         )
                         Text(
@@ -297,7 +345,7 @@ fun ContractCard(
                             fontFamily = TajawalFontFamily,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 11.sp,
-                            color = GreenPrimary
+                            color = palette.primaryDark
                         )
                     }
                 }
@@ -305,7 +353,7 @@ fun ContractCard(
                 if (contract.attachmentCount > 0L) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = SoftSurface
+                        color = palette.softSurface
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -330,7 +378,7 @@ fun ContractCard(
 
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = SoftSurface
+                    color = palette.softSurface
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -354,6 +402,12 @@ fun ContractCard(
                 }
             }
 
+            DocumentCategoryAndTagsRow(
+                category = contract.effectiveCategoryEnum,
+                tags = contract.tags,
+                maxTags = 3
+            )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -362,7 +416,7 @@ fun ContractCard(
                 TextButton(
                     onClick = onOpenDetail,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    colors = ButtonDefaults.textButtonColors(contentColor = GreenPrimary)
+                    colors = ButtonDefaults.textButtonColors(contentColor = palette.primary)
                 ) {
                     Text(
                         text = "عرض التفاصيل والتوقيع ←",
@@ -382,7 +436,7 @@ fun ContractCard(
                         Icon(
                             imageVector = Icons.Outlined.Share,
                             contentDescription = stringResource(R.string.action_share),
-                            tint = GreenPrimary,
+                            tint = palette.primary,
                             modifier = Modifier.size(18.dp)
                         )
                     }

@@ -1,0 +1,30 @@
+{
+  "_comment": "Non-secret staging template. Copy to app/src/staging/google-services.json from your isolated Firebase Spark staging project (NEVER gen-lang-client-0790708955).",
+  "project_info": {
+    "project_number": "000000000000",
+    "project_id": "your-staging-firebase-project-id",
+    "storage_bucket": "your-staging-firebase-project-id.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
+        "android_client_info": {
+          "package_name": "com.aistudio.etafaqna.rqmxkp.staging"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "REPLACE_WITH_STAGING_RESTRICTED_ANDROID_API_KEY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

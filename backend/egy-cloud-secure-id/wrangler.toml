@@ -1,0 +1,47 @@
+name = "egy-cloud-secure-id-staging"
+main = "src/index.js"
+compatibility_date = "2025-05-01"
+workers_dev = true
+
+# Safe defaults target the isolated staging database (`(default)` on your staging Spark project)
+# and the isolated Android staging package (`com.aistudio.etafaqna.rqmxkp.staging`).
+# NEVER set production database or project IDs in default [vars].
+[vars]
+ENVIRONMENT = "staging"
+RP_NAME = "Egy Cloud Secure ID (Staging)"
+FIREBASE_DATABASE_ID = "(default)"
+ANDROID_PACKAGE_NAME = "com.aistudio.etafaqna.rqmxkp.staging"
+
+[env.staging]
+name = "egy-cloud-secure-id-staging"
+workers_dev = true
+
+[env.staging.vars]
+ENVIRONMENT = "staging"
+RP_NAME = "Egy Cloud Secure ID (Staging)"
+FIREBASE_DATABASE_ID = "(default)"
+ANDROID_PACKAGE_NAME = "com.aistudio.etafaqna.rqmxkp.staging"
+
+# Owner-controlled production environment ONLY (do NOT deploy until physical staging acceptance passes).
+[env.production]
+name = "egy-cloud-secure-id"
+workers_dev = true
+
+[env.production.vars]
+ENVIRONMENT = "production"
+RP_NAME = "Egy Cloud Secure ID (Etafaqna)"
+FIREBASE_DATABASE_ID = "ai-studio-android-etafaqna-1cf41f7b-a86d-4141-8bcb-ff47bd517e1b"
+ANDROID_PACKAGE_NAME = "com.aistudio.etafaqna.rqmxkp"
+
+# Required Worker secrets (`npx wrangler secret put <NAME> --env staging`, NEVER commit plaintext):
+# First-time setup (generate ONCE, back up offline, and DO NOT rotate during ordinary redeployments):
+# - TOTP_ENCRYPTION_KEY             (independent 32-byte base64url CSPRNG key for AES-256-GCM)
+# - RECOVERY_PEPPER                 (independent 32-byte base64url CSPRNG HMAC pepper)
+#
+# Staging environment binding secrets:
+# - FIREBASE_PROJECT_ID             (must equal STAGING_PROJECT_ID, NEVER gen-lang-client-0790708955 in staging)
+# - FIREBASE_CLIENT_EMAIL           (dedicated staging SA with ONLY `roles/datastore.user` scoped to staging DB)
+# - FIREBASE_PRIVATE_KEY            (PEM PKCS#8 private key of the staging service account)
+# - ANDROID_APK_SHA256_FINGERPRINT  (staging keystore certificate SHA-256 colon hex; NEVER reuse debug cert in production)
+# - RP_ID                           (staging *.workers.dev hostname, e.g. egy-cloud-secure-id-staging.<subdomain>.workers.dev)
+# - RP_ORIGIN                       (https://<RP_ID>,android:apk-key-hash:<staging_cert_base64url_sha256>)

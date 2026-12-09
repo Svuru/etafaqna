@@ -49,9 +49,44 @@ object AgreementFormatters {
         }
     }
 
+    fun buildSecureInviteLink(
+        inviteCode: String,
+        rpBaseUrl: String = runCatching { com.example.BuildConfig.SECURE_ID_RP_BASE_URL }.getOrDefault("")
+    ): String {
+        val clean = inviteCode.trim().uppercase()
+        val base = rpBaseUrl.trim().trimEnd('/')
+        return if (base.startsWith("https://")) {
+            "$base/join?code=$clean"
+        } else {
+            "etafaqna://join?code=$clean"
+        }
+    }
+
+    fun normalizeContactAndChannel(rawContact: String): Pair<String, String> {
+        val trimmed = rawContact.trim()
+        if (trimmed.isEmpty()) return "" to "LINK"
+        if (trimmed.contains("@")) {
+            return trimmed.lowercase(Locale.ROOT).take(120) to "EMAIL"
+        }
+        val phoneChars = trimmed.filterIndexed { index, ch ->
+            ch.isDigit() || (index == 0 && ch == '+')
+        }
+        return if (phoneChars.count { it.isDigit() } >= 7) {
+            phoneChars.take(32) to "PHONE"
+        } else {
+            trimmed.take(120) to "LINK"
+        }
+    }
+
+    fun canonicalSpaceId(uidA: String, uidB: String): String {
+        val sorted = listOf(uidA.trim(), uidB.trim()).sorted()
+        return "${sorted[0]}_${sorted[1]}"
+    }
+
     fun buildInviteShareText(contract: ContractRecord): String {
+        val link = buildSecureInviteLink(contract.inviteCode)
         return listOfNotNull(
-            "دعوة لمراجعة وتوقيع عقد على «اتفقنا»",
+            "دعوة موثقة لمراجعة وتوقيع عقد على «اتفقنا»",
             "العنوان: ${contract.title}",
             "النوع: ${contract.typeEnum.displayLabel}",
             "المنشئ: ${contract.creatorName}",
@@ -61,8 +96,10 @@ object AgreementFormatters {
                 if (f.isNotEmpty()) "الموعد: $f" else null
             },
             "",
-            "كود الدعوة السري للانضمام: ${contract.inviteCode}",
-            "افتح تطبيق «اتفقنا» -> اختر «انضمام بكود دعوة» -> أدخل الكود أعلاه للمراجعة والتوقيع الرقمي."
+            "رابط الانضمام الآمن (يتطلب الدخول بحساب Google):",
+            link,
+            "",
+            "أو أدخل كود الدعوة السري داخل التطبيق: ${contract.inviteCode}"
         ).joinToString("\n")
     }
 

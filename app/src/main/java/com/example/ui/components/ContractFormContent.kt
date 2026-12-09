@@ -21,10 +21,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -47,11 +49,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -63,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.ContractType
+import com.example.data.DocumentCategory
 import com.example.ui.ContractFormState
 import com.example.ui.theme.BorderLine
 import com.example.ui.theme.CardWhite
@@ -79,6 +84,9 @@ import com.example.ui.theme.OverdueColor
 import com.example.ui.theme.SoftSurface
 import com.example.ui.theme.TajawalFontFamily
 import com.example.util.AgreementFormatters
+import com.example.util.DocumentOcrHelper
+import com.example.util.ExtractedContractMetadata
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -95,12 +103,20 @@ fun ContractFormContent(
     onTermsChange: (String) -> Unit,
     onDueDateChange: (String) -> Unit,
     onAmountChange: (String) -> Unit,
-    onRequirePhoneChange: (Boolean) -> Unit,
+    onRequireFreshApprovalChange: (Boolean) -> Unit,
+    onCategorySelected: (DocumentCategory) -> Unit = {},
+    onTagsChanged: (List<String>) -> Unit = {},
+    onApplyExtractedMetadata: ((ExtractedContractMetadata) -> Unit)? = null,
     onSubmit: (sendForApproval: Boolean) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showDatePicker by remember { mutableStateOf(false) }
+    var showOcrPrefillScanner by remember { mutableStateOf(false) }
+    var isExtractingOcr by remember { mutableStateOf(false) }
+    var ocrEmptyNotice by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val ocrScope = rememberCoroutineScope()
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedContainerColor = FieldBg,
@@ -191,7 +207,138 @@ fun ContractFormContent(
             color = InkMuted
         )
 
+        if (!formState.isEditing && onApplyExtractedMetadata != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = GreenFormTint,
+                border = BorderStroke(1.dp, GreenPrimary.copy(alpha = 0.28f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(enabled = !isExtractingOcr) {
+                        ocrEmptyNotice = null
+                        showOcrPrefillScanner = true
+                    }
+                    .testTag("form_scan_prefill_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(GreenTintBadge),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isExtractingOcr) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = GreenPrimary,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.DocumentScanner,
+                                contentDescription = null,
+                                tint = GreenPrimary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isExtractingOcr) {
+                                "جارٍ استخراج البيانات بالعربية والإنجليزية محليًا..."
+                            } else {
+                                "مسح عقد لتعبئة البيانات تلقائيًا (OCR)"
+                            },
+                            fontFamily = TajawalFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = GreenDark
+                        )
+                        Text(
+                            text = "التقط أو اختر صورة العقد لاستخراج الاسم والتاريخ والمبلغ والبنود تلقائيًا",
+                            fontFamily = TajawalFontFamily,
+                            fontSize = 11.sp,
+                            color = InkMuted
+                        )
+                    }
+                }
+            }
+
+            formState.ocrAutofillSummary?.takeIf { it.isNotBlank() }?.let { summary ->
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = GreenTintBadge,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("form_ocr_autofill_summary")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = GreenDark,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = summary,
+                            fontFamily = TajawalFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                            color = GreenDark
+                        )
+                    }
+                }
+            }
+
+            ocrEmptyNotice?.let { notice ->
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = notice,
+                    fontFamily = TajawalFontFamily,
+                    fontSize = 11.sp,
+                    color = OverdueColor
+                )
+            }
+        }
+
         Spacer(modifier = Modifier.height(14.dp))
+
+        if (showOcrPrefillScanner && onApplyExtractedMetadata != null) {
+            DocumentScannerDialog(
+                initialMode = DocumentScannerMode.CONTRACT,
+                showTitleInput = false,
+                saveButtonLabel = "استخراج البيانات وتعبئة النموذج",
+                onDismiss = { showOcrPrefillScanner = false },
+                onBitmapScanned = { scannedBitmap ->
+                    showOcrPrefillScanner = false
+                    isExtractingOcr = true
+                    ocrScope.launch {
+                        val metadata = DocumentOcrHelper.extractMetadataFromBitmap(scannedBitmap, context)
+                        isExtractingOcr = false
+                        if (metadata.rawText.isBlank()) {
+                            ocrEmptyNotice = "لم يتم العثور على نص واضح في الصورة — جرّب إضاءة أفضل أو فِلتر نص واضح."
+                        } else {
+                            onApplyExtractedMetadata(metadata)
+                        }
+                    }
+                },
+                onDocumentScanned = { _, _ ->
+                    showOcrPrefillScanner = false
+                }
+            )
+        }
 
         FieldLabel(label = stringResource(R.string.field_template))
         LazyRow(
@@ -430,6 +577,16 @@ fun ContractFormContent(
 
         Spacer(modifier = Modifier.height(10.dp))
 
+        DocumentCategoryTagSelector(
+            selectedCategory = formState.effectiveCategory,
+            selectedTags = formState.tags,
+            onCategorySelected = onCategorySelected,
+            onTagsChanged = onTagsChanged,
+            compact = true
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = SoftSurface,
@@ -447,21 +604,21 @@ fun ContractFormContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Sms,
+                        imageVector = Icons.Rounded.VerifiedUser,
                         contentDescription = null,
                         tint = GreenPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                     Column {
                         Text(
-                            text = "إلزام توثيق الهاتف برسالة SMS",
+                            text = "اشتراط موافقة صريحة بمصادقة حديثة",
                             fontFamily = TajawalFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
                             color = InkPrimary
                         )
                         Text(
-                            text = "يطالب الأطراف بتأكيد رقم الهاتف عبر SMS قبل التوقيع.",
+                            text = "يطلب تأكيد بنود العقد عبر البصمة أو Passkey عند التوقيع دون أي رسائل.",
                             fontFamily = TajawalFontFamily,
                             fontSize = 10.sp,
                             color = InkMuted
@@ -469,13 +626,13 @@ fun ContractFormContent(
                     }
                 }
                 Switch(
-                    checked = formState.requirePhoneVerification,
-                    onCheckedChange = onRequirePhoneChange,
+                    checked = formState.requireFreshApproval,
+                    onCheckedChange = onRequireFreshApprovalChange,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White,
                         checkedTrackColor = GreenPrimary
                     ),
-                    modifier = Modifier.testTag("form_require_sms_switch")
+                    modifier = Modifier.testTag("form_require_fresh_approval_switch")
                 )
             }
         }

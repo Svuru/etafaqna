@@ -48,7 +48,7 @@
     <string name="field_title_placeholder">مثال: كمبيالة سداد سلفة</string>
     <string name="field_person">الطرف الآخر (الاسم)</string>
     <string name="field_person_placeholder">اسم الطرف الآخر (اختياري)</string>
-    <string name="field_contact">وسيلة التواصل (واتساب/بريد)</string>
+    <string name="field_contact">وسيلة التواصل (بريد أو هاتف)</string>
     <string name="field_contact_placeholder">هاتف أو بريد إلكتروني (اختياري)</string>
     <string name="field_details">البنود والشروط</string>
     <string name="field_details_placeholder">اكتب بنود الاتفاق والتفاصيل المهمة...</string>
@@ -81,11 +81,16 @@
     <string name="auth_sign_in_google">تسجيل الدخول بحساب Google</string>
     <string name="auth_feature_1">دعوات سرية لإثبات موافقة وتوقيع جميع الأطراف</string>
     <string name="auth_feature_2">تصوير المستندات والكمبيالات وبصمة SHA-256 ضد التلاعب</string>
-    <string name="auth_feature_3">توثيق الهوية والسيلفي الحيّ على جهازك بخصوصية تامة</string>
+    <string name="auth_feature_3">فحص مستند الهوية والتقاط سيلفي محلي على جهازك بخصوصية تامة</string>
     <string name="sign_out">تسجيل الخروج</string>
 
-    <string name="identity_verify_nav">توثيق الهاتف والهوية</string>
-    <string name="identity_verified_badge">هوية موثقة</string>
+    <string name="identity_verify_nav">مركز الأمان والهوية</string>
+    <string name="identity_verified_badge">فحص هوية محلي مكتمل</string>
     <string name="identity_unverified_badge">غير موثق بعد</string>
     <string name="verification_back">العودة للعقود</string>
+    <string name="secure_id_brand_title">Egy Cloud Secure ID</string>
+    <string name="secure_id_brand_subtitle">هوية رقمية، مفاتيح مرور، ورموز QR ديناميكية بدون SMS أو واتساب</string>
+    <string name="phone_unverified_explicit">رقم الهاتف غير موثق</string>
+    <string name="qr_scan_button">مسح رمز QR آمن</string>
+    <string name="authenticity_checker_title">التحقق من صحة الاتفاق</string>
 </resources>

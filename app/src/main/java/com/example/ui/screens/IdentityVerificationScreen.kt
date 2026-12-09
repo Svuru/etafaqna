@@ -1,9 +1,6 @@
 package com.example.ui.screens
 
 import android.Manifest
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -34,7 +31,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -45,8 +41,6 @@ import androidx.compose.material.icons.outlined.Face
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -54,6 +48,8 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -81,16 +77,24 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.egycloud.secureid.identity.EgyptianNationalIdParser
+import com.egycloud.secureid.identity.IdentityVerificationManager
+import com.egycloud.secureid.model.IdDocumentType
+import com.egycloud.secureid.model.IdentityQualityEvaluation
+import com.egycloud.secureid.model.IdentityReviewStatus
+import com.egycloud.secureid.model.IdentityValidationResult
 import com.example.R
 import com.example.data.ContractRepository
 import com.example.data.UserProfile
+import com.example.ocr.ArabicOcrEngine
+import com.example.ui.components.AnimatedThemeBackground
+import com.example.ui.components.DocumentScannerDialog
+import com.example.ui.components.DocumentScannerMode
 import com.example.ui.theme.BorderLine
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardWhite
@@ -101,25 +105,14 @@ import com.example.ui.theme.GreenPrimary
 import com.example.ui.theme.GreenTintBadge
 import com.example.ui.theme.InkDetails
 import com.example.ui.theme.InkMuted
-import com.example.ui.theme.InkPlaceholder
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.NoticeAmberBg
 import com.example.ui.theme.NoticeAmberBorder
 import com.example.ui.theme.NoticeAmberText
 import com.example.ui.theme.OverdueColor
-import com.example.ui.theme.PaperBackground
 import com.example.ui.theme.SoftSurface
 import com.example.ui.theme.TajawalFontFamily
 import com.example.util.CryptoAndPdfUtils
-import com.google.firebase.Firebase
-import com.google.firebase.FirebaseException
-import com.google.firebase.FirebaseTooManyRequestsException
-import com.google.firebase.auth.FirebaseAuthException
-import com.google.firebase.auth.FirebaseAuthUserCollisionException
-import com.google.firebase.auth.PhoneAuthCredential
-import com.google.firebase.auth.PhoneAuthOptions
-import com.google.firebase.auth.PhoneAuthProvider
-import com.google.firebase.auth.auth
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
@@ -130,7 +123,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -139,6 +131,8 @@ fun IdentityVerificationScreen(
     currentUserId: String,
     userProfile: UserProfile?,
     repository: ContractRepository,
+    identityVerificationManager: IdentityVerificationManager = remember { IdentityVerificationManager() },
+    onOpenSecurityCenter: () -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -146,13 +140,29 @@ fun IdentityVerificationScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    val egyptIdParser = remember(identityVerificationManager) {
+        EgyptianNationalIdParser(identityVerificationManager)
+    }
+
     var consentAccepted by remember { mutableStateOf(false) }
-    var currentStep by remember { mutableIntStateOf(0) } // 0=Consent, 1=ID Photos, 2=Live Selfie Liveness
+    var currentStep by remember { mutableIntStateOf(0) } // 0=Consent, 1=ID Photos, 2=Local Selfie Check
+    var selectedDocType by remember { mutableStateOf(IdDocumentType.EGYPT_NATIONAL_ID) }
+    var manualDocNumber by remember { mutableStateOf("") }
+    var extractedFullName by remember { mutableStateOf("") }
+    var extractedAddress by remember { mutableStateOf("") }
+    var extractedDob by remember { mutableStateOf("") }
+    var extractedExpiry by remember { mutableStateOf("") }
+    var hasOcrAutofill by remember { mutableStateOf(false) }
     var frontIdFile by remember { mutableStateOf<File?>(null) }
     var backIdFile by remember { mutableStateOf<File?>(null) }
     var frontIdFaceOk by remember { mutableStateOf(false) }
     var frontIdTextChars by remember { mutableIntStateOf(0) }
     var backIdTextChars by remember { mutableIntStateOf(0) }
+    var frontOcrText by remember { mutableStateOf("") }
+    var backOcrText by remember { mutableStateOf("") }
+    var frontQuality by remember { mutableStateOf<IdentityQualityEvaluation?>(null) }
+    var backQuality by remember { mutableStateOf<IdentityQualityEvaluation?>(null) }
+    var lastValidationResult by remember { mutableStateOf<IdentityValidationResult?>(null) }
 
     var liveFaceDetected by remember { mutableStateOf(false) }
     var livenessPassed by remember { mutableStateOf(false) }
@@ -166,28 +176,28 @@ fun IdentityVerificationScreen(
     }
 
     var pendingCaptureTarget by remember { mutableStateOf("front") }
-    var pendingCaptureFile by remember { mutableStateOf<File?>(null) }
+    var showIdScannerDialog by remember { mutableStateOf(false) }
 
-    val captureIdLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicture()
-    ) { success ->
-        val capturedFile = pendingCaptureFile
-        if (!success || capturedFile == null || !capturedFile.exists()) {
-            return@rememberLauncherForActivityResult
-        }
+    val analyzeScannedIdBitmap: (android.graphics.Bitmap, String) -> Unit = { scannedBmp, target ->
         isProcessing = true
         statusMessage = null
         scope.launch {
+            val tempDir = File(context.cacheDir, "id_verify").apply { mkdirs() }
+            val tempFile = File(tempDir, "id_${target}_${System.currentTimeMillis()}.jpg")
             val analysisResult = withContext(Dispatchers.IO) {
                 runCatching {
-                    val bmp = BitmapFactory.decodeFile(capturedFile.absolutePath)
-                        ?: throw IllegalStateException("تعذر قراءة الصورة.")
-                    val inputImage = InputImage.fromBitmap(bmp, 0)
+                    java.io.FileOutputStream(tempFile).use { out ->
+                        scannedBmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, out)
+                    }
+                    val qualityEval = identityVerificationManager.evaluateBitmapQuality(scannedBmp)
+                    val inputImage = InputImage.fromBitmap(scannedBmp, 0)
                     val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-                    val textResult = recognizer.process(inputImage).await()
-                    val charCount = textResult.text.replace(Regex("\\s+"), "").length
+                    val latinText = runCatching { recognizer.process(inputImage).await().text }.getOrDefault("")
+                    val arabicText = ArabicOcrEngine.extractArabicText(context, scannedBmp)
+                    val fullText = ArabicOcrEngine.mergeLatinAndArabicOcr(latinText, arabicText).orEmpty()
+                    val charCount = fullText.replace(Regex("\\s+"), "").length
 
-                    val faceOk = if (pendingCaptureTarget == "front") {
+                    val faceOk = if (target == "front") {
                         val faceOpts = FaceDetectorOptions.Builder()
                             .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
                             .build()
@@ -197,38 +207,70 @@ fun IdentityVerificationScreen(
                     } else {
                         true
                     }
-                    charCount to faceOk
+                    Triple(Pair(charCount, fullText), faceOk, qualityEval)
                 }
             }
             isProcessing = false
             if (analysisResult.isSuccess) {
-                val (chars, faceOk) = analysisResult.getOrThrow()
-                if (pendingCaptureTarget == "front") {
+                val (textPair, faceOk, qualityEval) = analysisResult.getOrThrow()
+                val (chars, fullText) = textPair
+                if (target == "front") {
                     frontIdFile?.delete()
-                    frontIdFile = capturedFile
+                    frontIdFile = tempFile
                     frontIdTextChars = chars
+                    frontOcrText = fullText
                     frontIdFaceOk = faceOk
-                    if (!faceOk) {
+                    frontQuality = qualityEval
+                    if (!qualityEval.acceptable) {
+                        statusMessage = qualityEval.failureReasonAr
+                    } else if (!faceOk) {
                         statusMessage = "لم نتمكن من رؤية الوجه بوضوح على البطاقة. يمكنك إعادة التصوير بإضاءة أفضل."
                     }
                 } else {
                     backIdFile?.delete()
-                    backIdFile = capturedFile
+                    backIdFile = tempFile
                     backIdTextChars = chars
+                    backOcrText = fullText
+                    backQuality = qualityEval
+                    if (!qualityEval.acceptable) {
+                        statusMessage = qualityEval.failureReasonAr
+                    }
+                }
+
+                if (selectedDocType == IdDocumentType.EGYPT_NATIONAL_ID) {
+                    val parsed = egyptIdParser.parse(
+                        frontOcrText = if (target == "front") fullText else frontOcrText,
+                        backOcrText = if (target == "back") fullText else backOcrText
+                    )
+                    if (parsed.hasAnyExtractedField) {
+                        hasOcrAutofill = true
+                        if (manualDocNumber.isBlank() && !parsed.nationalId14.isNullOrBlank()) {
+                            manualDocNumber = parsed.nationalId14
+                        }
+                        if (extractedFullName.isBlank() && !parsed.fullNameArabic.isNullOrBlank()) {
+                            extractedFullName = parsed.fullNameArabic
+                        }
+                        if (extractedAddress.isBlank() && !parsed.addressArabic.isNullOrBlank()) {
+                            extractedAddress = parsed.addressArabic
+                        }
+                        if (extractedDob.isBlank() && !parsed.dobIso.isNullOrBlank()) {
+                            extractedDob = parsed.dobIso
+                        }
+                        if (extractedExpiry.isBlank() && !parsed.expiryIso.isNullOrBlank()) {
+                            extractedExpiry = parsed.expiryIso
+                        }
+                    }
                 }
             } else {
+                tempFile.delete()
                 statusMessage = analysisResult.exceptionOrNull()?.localizedMessage ?: "تعذر فحص صورة البطاقة."
             }
         }
     }
 
     val startIdCapture: (String) -> Unit = { target ->
-        val dir = File(context.cacheDir, "id_verify").apply { mkdirs() }
-        val file = File(dir, "id_${target}_${System.currentTimeMillis()}.jpg")
-        val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         pendingCaptureTarget = target
-        pendingCaptureFile = file
-        captureIdLauncher.launch(uri)
+        showIdScannerDialog = true
     }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
@@ -236,7 +278,7 @@ fun IdentityVerificationScreen(
     ) { granted ->
         hasCameraPermission = granted
         if (!granted) {
-            statusMessage = "يلزم السماح بالكاميرا لإجراء التحقق من الهوية والسيلفي الحيّ."
+            statusMessage = "يلزم السماح بالكاميرا لإجراء فحص الهوية والتقاط السيلفي."
         }
     }
 
@@ -247,15 +289,16 @@ fun IdentityVerificationScreen(
         }
     }
 
-    Scaffold(
-        containerColor = PaperBackground,
-        contentWindowInsets = WindowInsets.safeDrawing,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = PaperBackground,
-                    titleContentColor = InkPrimary
-                ),
+    AnimatedThemeBackground {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            topBar = {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        titleContentColor = InkPrimary
+                    ),
                 navigationIcon = {
                     IconButton(
                         onClick = onBack,
@@ -272,7 +315,7 @@ fun IdentityVerificationScreen(
                 },
                 title = {
                     Text(
-                        text = "توثيق الهاتف والهوية",
+                        text = "فحص الهوية محليًا (Secure ID)",
                         fontFamily = TajawalFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp
@@ -293,13 +336,70 @@ fun IdentityVerificationScreen(
                 modifier = Modifier.widthIn(max = 720.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                PhoneSmsVerificationCard(
-                    userProfile = userProfile,
-                    repository = repository
-                )
+                // Honest Secure ID separation banner (Google Auth / Passkey / Optional Phone != Legal ID)
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = CardWhite,
+                    border = BorderStroke(1.dp, CardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Outlined.Security, contentDescription = null, tint = GreenPrimary)
+                            Text(
+                                text = "حالة طبقات Egy Cloud Secure ID",
+                                fontFamily = TajawalFontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 15.sp,
+                                color = InkPrimary
+                            )
+                        }
+                        Text(
+                            text = "حالة الهاتف الاختيارية: ${userProfile?.phoneDisplayLabelAr ?: "رقم الهاتف غير موثق"}",
+                            fontFamily = TajawalFontFamily,
+                            fontSize = 12.sp,
+                            color = InkMuted
+                        )
+                        Text(
+                            text = "حالة فحص الهوية الحالي: ${userProfile?.identityReviewStatusEnum?.labelAr ?: IdentityReviewStatus.UNVERIFIED.labelAr}",
+                            fontFamily = TajawalFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            color = GreenDark
+                        )
+                        OutlinedButton(
+                            onClick = onOpenSecurityCenter,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, GreenPrimary.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .testTag("identity_open_security_center_button")
+                        ) {
+                            Text(
+                                text = "إدارة Passkeys و TOTP ورموز QR في مركز الأمان",
+                                fontFamily = TajawalFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                color = GreenPrimary
+                            )
+                        }
+                    }
+                }
 
-                if (userProfile?.isIdVerified == true) {
+                if (userProfile?.isIdVerified == true ||
+                    userProfile?.identityReviewStatusEnum == IdentityReviewStatus.PENDING_REVIEW ||
+                    userProfile?.identityReviewStatusEnum == IdentityReviewStatus.REJECTED
+                ) {
                     VerifiedStatusCard(
+                        reviewStatus = userProfile.identityReviewStatusEnum,
+                        reviewNote = userProfile.identityReviewNote,
                         proofHash = userProfile.verificationIdHash.orEmpty(),
                         isBusy = isProcessing,
                         onClearProof = {
@@ -308,9 +408,9 @@ fun IdentityVerificationScreen(
                                 val res = repository.clearVerificationProof()
                                 isProcessing = false
                                 statusMessage = if (res.isSuccess) {
-                                    "تم حذف نتيجة التوثيق من ملفك الشخصي."
+                                    "تم حذف نتيجة فحص الهوية من ملفك الشخصي."
                                 } else {
-                                    "تعذر حذف بيانات التوثيق."
+                                    "تعذر حذف بيانات الفحص."
                                 }
                             }
                         }
@@ -331,11 +431,26 @@ fun IdentityVerificationScreen(
 
                     1 -> IdCaptureStep(
                         hasCameraPermission = hasCameraPermission,
+                        selectedDocType = selectedDocType,
+                        manualDocNumber = manualDocNumber,
+                        extractedFullName = extractedFullName,
+                        extractedAddress = extractedAddress,
+                        extractedDob = extractedDob,
+                        extractedExpiry = extractedExpiry,
+                        hasOcrAutofill = hasOcrAutofill,
+                        onDocTypeSelected = { selectedDocType = it },
+                        onManualDocNumberChange = { manualDocNumber = it },
+                        onExtractedFullNameChange = { extractedFullName = it },
+                        onExtractedAddressChange = { extractedAddress = it },
+                        onExtractedDobChange = { extractedDob = it },
+                        onExtractedExpiryChange = { extractedExpiry = it },
                         frontCaptured = frontIdFile != null,
                         frontFaceOk = frontIdFaceOk,
                         frontChars = frontIdTextChars,
+                        frontQuality = frontQuality,
                         backCaptured = backIdFile != null,
                         backChars = backIdTextChars,
+                        backQuality = backQuality,
                         isProcessing = isProcessing,
                         onRequestCameraPermission = {
                             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
@@ -361,12 +476,31 @@ fun IdentityVerificationScreen(
                         onCompleteVerification = {
                             isProcessing = true
                             scope.launch {
+                                val chosenQuality = frontQuality ?: backQuality
+                                val combinedOcrWithUserEdits = listOf(
+                                    frontOcrText,
+                                    backOcrText,
+                                    extractedExpiry
+                                ).filter { it.isNotBlank() }.joinToString("\n")
+
+                                val validation = identityVerificationManager.validateIdentityDocument(
+                                    docType = selectedDocType,
+                                    ocrText = combinedOcrWithUserEdits,
+                                    manualIdNumberInput = manualDocNumber,
+                                    faceMatched = frontIdFaceOk && livenessPassed,
+                                    quality = chosenQuality,
+                                    selfDigestToIgnore = userProfile?.identityDocumentDigest
+                                )
+                                lastValidationResult = validation
+
                                 val proofInput = listOf(
                                     currentUserId,
+                                    selectedDocType.wireValue,
                                     "frontChars=$frontIdTextChars",
                                     "frontFace=$frontIdFaceOk",
                                     "backChars=$backIdTextChars",
-                                    "liveness=$livenessPassed",
+                                    "selfiePose=$livenessPassed",
+                                    "status=${validation.recommendedStatus.wireValue}",
                                     "ts=${System.currentTimeMillis()}"
                                 ).joinToString("|")
                                 val proofHash = CryptoAndPdfUtils.sha256Hex(proofInput)
@@ -377,18 +511,61 @@ fun IdentityVerificationScreen(
                                 frontIdFile = null
                                 backIdFile = null
 
-                                val res = repository.saveVerificationProof(proofHash)
+                                val res = repository.saveVerificationProof(
+                                    proofHash = proofHash,
+                                    status = validation.recommendedStatus,
+                                    docType = selectedDocType,
+                                    documentDigest = validation.documentDigestHash,
+                                    reviewNote = validation.summaryAr,
+                                    isExpired = validation.isExpired,
+                                    qualityAcceptable = chosenQuality?.acceptable ?: true,
+                                    faceSelfieChecked = frontIdFaceOk && livenessPassed,
+                                    maskedNumber = validation.normalizedNumberMasked
+                                )
                                 isProcessing = false
                                 if (res.isSuccess) {
                                     currentStep = 0
-                                    statusMessage = "تم توثيق هويتك بالسيلفي الحيّ وحذف صور البطاقة فورًا."
+                                    statusMessage = validation.summaryAr
                                 } else {
-                                    statusMessage = res.exceptionOrNull()?.localizedMessage ?: "تعذر حفظ نتيجة التوثيق."
+                                    statusMessage = res.exceptionOrNull()?.localizedMessage ?: "تعذر حفظ نتيجة الفحص."
                                 }
                             }
                         },
                         onBackStep = { currentStep = 1 }
                     )
+                }
+
+                lastValidationResult?.let { validation ->
+                    if (validation.suspiciousIndicators.isNotEmpty() || validation.extractedDobIso != null || validation.extractedExpiryIso != null) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (validation.recommendedStatus == IdentityReviewStatus.REJECTED) {
+                                OverdueColor.copy(alpha = 0.08f)
+                            } else {
+                                SoftSurface
+                            },
+                            border = BorderStroke(1.dp, BorderLine),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                validation.normalizedNumberMasked?.let {
+                                    Text("رقم مستخرج (مقنّع): $it", fontFamily = TajawalFontFamily, fontSize = 12.sp, color = InkPrimary)
+                                }
+                                validation.extractedDobIso?.let {
+                                    Text("تاريخ الميلاد المستخرج: $it", fontFamily = TajawalFontFamily, fontSize = 12.sp, color = InkDetails)
+                                }
+                                validation.extractedExpiryIso?.let {
+                                    Text("تاريخ الانتهاء المرصود: $it", fontFamily = TajawalFontFamily, fontSize = 12.sp, color = InkDetails)
+                                }
+                                validation.suspiciousIndicators.forEach { ind ->
+                                    Text("• $ind", fontFamily = TajawalFontFamily, fontSize = 12.sp, color = OverdueColor)
+                                }
+                            }
+                        }
+                    }
                 }
 
                 statusMessage?.let { msg ->
@@ -414,7 +591,7 @@ fun IdentityVerificationScreen(
                     border = BorderStroke(1.dp, NoticeAmberBorder)
                 ) {
                     Text(
-                        text = "تنبيه قانوني وخصوصية: يتم فحص الهوية والسيلفي الحيّ محليًا على جهازك ولا تُرفع صور البطاقة أو تُحفظ على أي خادم عام. هذا التوثيق يرفع الموثوقية داخل أرشيف «اتفقنا»، لكنه لا يُغني عن مزودي KYC المعتمدين (مثل Sumsub أو Onfido أو Veriff) ولا عن التوثيق القانوني الرسمي.",
+                        text = "تنبيه قانوني ودقة تقنية: يتم الفحص محليًا على جهازك فقط عبر ML Kit ومحرك Tesseract (البيانات العربية ara.traineddata) دون رفع صور البطاقة أو السيلفي لأي خادم خارجي. قد تحتوي القراءة الآلية للنصوص العربية على أخطاء؛ يرجى مراجعة وتصحيح الحقول المستخرجة. كما يقتصر فحص الكاميرا على رصد تموضع الوجه وحركة العين/الرأس داخل الإطار فقط، ولا يمنع الصور المطبوعة أو التزييف العميق ولا يجري مطابقة بيومترية 1:1، ولا يمثل توثيقًا حكوميًا رسميًا (eKYC) أو توقيعًا مؤهلًا (QES).",
                         fontFamily = TajawalFontFamily,
                         fontSize = 12.sp,
                         color = NoticeAmberText,
@@ -427,388 +604,45 @@ fun IdentityVerificationScreen(
     }
 }
 
-@Composable
-private fun PhoneSmsVerificationCard(
-    userProfile: UserProfile?,
-    repository: ContractRepository
-) {
-    val context = LocalContext.current
-    val activity = remember(context) { context.findActivity() }
-    val scope = rememberCoroutineScope()
-
-    val existingVerifiedPhone = userProfile?.phoneNumber?.takeIf { userProfile.phoneVerified && it.isNotBlank() }
-        ?: Firebase.auth.currentUser?.phoneNumber?.takeIf { it.isNotBlank() }
-
-    var phoneInput by remember(existingVerifiedPhone) {
-        mutableStateOf(existingVerifiedPhone.orEmpty())
-    }
-    var otpCodeInput by remember { mutableStateOf("") }
-    var verificationId by remember { mutableStateOf<String?>(null) }
-    var resendToken by remember { mutableStateOf<PhoneAuthProvider.ForceResendingToken?>(null) }
-    var isSendingSms by remember { mutableStateOf(false) }
-    var isVerifyingOtp by remember { mutableStateOf(false) }
-    var smsStatusMessage by remember { mutableStateOf<String?>(null) }
-    var smsErrorMessage by remember { mutableStateOf<String?>(null) }
-
-    fun completePhoneLinking(credential: PhoneAuthCredential, submittedPhone: String) {
-        scope.launch {
-            isVerifyingOtp = true
-            smsErrorMessage = null
-            val currentUser = Firebase.auth.currentUser
-            if (currentUser == null) {
-                isVerifyingOtp = false
-                smsErrorMessage = "يجب تسجيل الدخول بحساب Google أولاً."
-                return@launch
-            }
-            val linkResult = try {
-                currentUser.linkWithCredential(credential).await()
-                Result.success(Unit)
-            } catch (e: FirebaseAuthUserCollisionException) {
-                Result.failure(IllegalStateException("رقم الهاتف هذا مرتبط بحساب Google آخر بالفعل."))
-            } catch (e: FirebaseAuthException) {
-                val alreadyHasPhone = e.errorCode == "ERROR_PROVIDER_ALREADY_LINKED" ||
-                    currentUser.providerData.any { it.providerId == PhoneAuthProvider.PROVIDER_ID }
-                if (alreadyHasPhone) {
-                    runCatching { currentUser.updatePhoneNumber(credential).await() }
-                } else {
-                    Result.failure(e)
-                }
-            } catch (e: Exception) {
-                Result.failure(e)
-            }
-
-            if (linkResult.isFailure) {
-                isVerifyingOtp = false
-                smsErrorMessage = linkResult.exceptionOrNull()?.localizedMessage ?: "تعذر ربط رقم الهاتف بالحساب."
-                return@launch
-            }
-
-            val finalPhone = Firebase.auth.currentUser?.phoneNumber?.takeIf { it.isNotBlank() } ?: submittedPhone
-            val saveRes = repository.saveVerifiedPhoneNumber(finalPhone)
-            isVerifyingOtp = false
-            isSendingSms = false
-            if (saveRes.isSuccess) {
-                verificationId = null
-                otpCodeInput = ""
-                smsStatusMessage = "تم توثيق رقم الهاتف $finalPhone برسالة SMS وربطه بحساب Google الخاص بك."
+    if (showIdScannerDialog) {
+        DocumentScannerDialog(
+            initialTitle = if (pendingCaptureTarget == "front") "الوجه الأمامي للهوية" else "الوجه الخلفي للهوية",
+            initialMode = DocumentScannerMode.ID_CARD,
+            showTitleInput = false,
+            saveButtonLabel = if (pendingCaptureTarget == "front") {
+                "اعتماد وفحص الوجه الأمامي"
             } else {
-                smsErrorMessage = saveRes.exceptionOrNull()?.localizedMessage ?: "تم الربط لكن تعذر تحديث الملف الشخصي."
+                "اعتماد وفحص الوجه الخلفي"
+            },
+            onDismiss = { showIdScannerDialog = false },
+            onBitmapScanned = { scannedBmp ->
+                val target = pendingCaptureTarget
+                showIdScannerDialog = false
+                analyzeScannedIdBitmap(scannedBmp, target)
+            },
+            onDocumentScanned = { _, _ ->
+                showIdScannerDialog = false
             }
-        }
-    }
-
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = CardWhite,
-        border = BorderStroke(
-            1.dp,
-            if (existingVerifiedPhone != null) GreenPrimary.copy(alpha = 0.35f) else CardBorder
-        ),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = if (existingVerifiedPhone != null) Icons.Rounded.PhoneAndroid else Icons.Rounded.Sms,
-                    contentDescription = null,
-                    tint = GreenPrimary
-                )
-                Column {
-                    Text(
-                        text = "إثبات رقم الهاتف برسالة SMS",
-                        fontFamily = TajawalFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
-                        color = InkPrimary
-                    )
-                    Text(
-                        text = "يربط رقم تليفونك الحقيقي بحساب Google لإثبات هويتك وإرادتك عند التوقيع",
-                        fontFamily = TajawalFontFamily,
-                        fontSize = 12.sp,
-                        color = InkMuted
-                    )
-                }
-            }
-
-            if (existingVerifiedPhone != null) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = GreenTintBadge,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Verified,
-                            contentDescription = null,
-                            tint = GreenDark,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = "الهاتف موثّق حاليًا: $existingVerifiedPhone",
-                            fontFamily = TajawalFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            color = GreenDark
-                        )
-                    }
-                }
-            }
-
-            OutlinedTextField(
-                value = phoneInput,
-                onValueChange = {
-                    phoneInput = it.filter { ch -> ch.isDigit() || ch == '+' }.take(20)
-                    smsErrorMessage = null
-                },
-                label = {
-                    Text(
-                        text = "رقم الهاتف بالصيغة الدولية",
-                        fontFamily = TajawalFontFamily,
-                        fontSize = 12.sp
-                    )
-                },
-                placeholder = {
-                    Text(
-                        text = "+201012345678",
-                        fontFamily = DmSansFontFamily,
-                        fontSize = 13.sp,
-                        color = InkPlaceholder
-                    )
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                shape = RoundedCornerShape(11.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = FieldBg,
-                    unfocusedContainerColor = FieldBg,
-                    focusedBorderColor = GreenPrimary,
-                    unfocusedBorderColor = BorderLine
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("sms_phone_input")
-            )
-
-            Button(
-                onClick = {
-                    val cleanPhone = phoneInput.trim()
-                    if (!cleanPhone.startsWith("+") || cleanPhone.length < 9) {
-                        smsErrorMessage = "أدخل رقم الهاتف بالصيغة الدولية مسبوقًا بعلامة + مثل +201012345678"
-                        return@Button
-                    }
-                    if (activity == null) {
-                        smsErrorMessage = "تعذر الوصول للنشاط الحالي لإجراء التحقق."
-                        return@Button
-                    }
-                    isSendingSms = true
-                    smsErrorMessage = null
-                    smsStatusMessage = null
-
-                    val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
-                        override fun onVerificationCompleted(credential: PhoneAuthCredential) {
-                            completePhoneLinking(credential, cleanPhone)
-                        }
-
-                        override fun onVerificationFailed(e: FirebaseException) {
-                            isSendingSms = false
-                            val isDisabled = (e is FirebaseAuthException && e.errorCode == "ERROR_OPERATION_NOT_ALLOWED") ||
-                                (e.localizedMessage?.contains("OPERATION_NOT_ALLOWED", ignoreCase = true) == true)
-                            smsErrorMessage = when {
-                                isDisabled -> "ميزة التحقق عبر SMS غير مفعّلة بعد في مشروع Firebase. يرجى تفعيل Phone Sign-in من Firebase Console > Authentication > Sign-in method."
-                                e is FirebaseTooManyRequestsException -> "تم تجاوز الحد المسموح مؤقتًا لرسائل SMS. حاول لاحقًا."
-                                else -> e.localizedMessage ?: "تعذر إرسال رسالة SMS للتحقق."
-                            }
-                        }
-
-                        override fun onCodeSent(
-                            verId: String,
-                            token: PhoneAuthProvider.ForceResendingToken
-                        ) {
-                            isSendingSms = false
-                            verificationId = verId
-                            resendToken = token
-                            smsStatusMessage = "تم إرسال رمز التحقق برسالة SMS إلى $cleanPhone."
-                        }
-                    }
-
-                    val builder = PhoneAuthOptions.newBuilder(Firebase.auth)
-                        .setPhoneNumber(cleanPhone)
-                        .setTimeout(60L, TimeUnit.SECONDS)
-                        .setActivity(activity)
-                        .setCallbacks(callbacks)
-                    resendToken?.let { builder.setForceResendingToken(it) }
-                    PhoneAuthProvider.verifyPhoneNumber(builder.build())
-                },
-                enabled = !isSendingSms && !isVerifyingOtp,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = GreenPrimary,
-                    contentColor = Color.White
-                ),
-                contentPadding = PaddingValues(13.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .testTag("send_sms_otp_button")
-            ) {
-                if (isSendingSms) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = Color.White,
-                        strokeWidth = 2.dp
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
-                Text(
-                    text = if (verificationId == null) {
-                        if (existingVerifiedPhone == null) "إرسال رمز التحقق عبر SMS" else "تحديث / إعادة توثيق الرقم"
-                    } else {
-                        "إعادة إرسال رمز SMS"
-                    },
-                    fontFamily = TajawalFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
-            }
-
-            val activeVerificationId = verificationId
-            if (activeVerificationId != null) {
-                OutlinedTextField(
-                    value = otpCodeInput,
-                    onValueChange = {
-                        otpCodeInput = it.filter { ch -> ch.isDigit() }.take(8)
-                        smsErrorMessage = null
-                    },
-                    label = {
-                        Text(
-                            text = "رمز التحقق المكون من 6 أرقام",
-                            fontFamily = TajawalFontFamily,
-                            fontSize = 12.sp
-                        )
-                    },
-                    placeholder = {
-                        Text(
-                            text = "123456",
-                            fontFamily = DmSansFontFamily,
-                            fontSize = 13.sp,
-                            color = InkPlaceholder
-                        )
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    shape = RoundedCornerShape(11.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = FieldBg,
-                        unfocusedContainerColor = FieldBg,
-                        focusedBorderColor = GreenPrimary,
-                        unfocusedBorderColor = BorderLine
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("sms_otp_input")
-                )
-
-                Button(
-                    onClick = {
-                        val code = otpCodeInput.trim()
-                        if (code.length < 4) {
-                            smsErrorMessage = "أدخل رمز التحقق المرسل في رسالة SMS."
-                            return@Button
-                        }
-                        val credential = PhoneAuthProvider.getCredential(activeVerificationId, code)
-                        completePhoneLinking(credential, phoneInput.trim())
-                    },
-                    enabled = !isVerifyingOtp && otpCodeInput.trim().length >= 4,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = GreenDark,
-                        contentColor = Color.White
-                    ),
-                    contentPadding = PaddingValues(13.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .testTag("verify_sms_otp_button")
-                ) {
-                    if (isVerifyingOtp) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = Color.White,
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
-                    Text(
-                        text = "تأكيد الرمز وربط الهاتف بالحساب",
-                        fontFamily = TajawalFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
-                    )
-                }
-            }
-
-            smsStatusMessage?.let { msg ->
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = GreenTintBadge,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = msg,
-                        fontFamily = TajawalFontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
-                        color = GreenDark,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
-            }
-
-            smsErrorMessage?.let { err ->
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = NoticeAmberBg,
-                    border = BorderStroke(1.dp, NoticeAmberBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = err,
-                        fontFamily = TajawalFontFamily,
-                        fontSize = 12.sp,
-                        color = OverdueColor,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
-            }
-        }
+        )
     }
 }
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
 
 @Composable
 private fun VerifiedStatusCard(
+    reviewStatus: IdentityReviewStatus,
+    reviewNote: String?,
     proofHash: String,
     isBusy: Boolean,
     onClearProof: () -> Unit
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = GreenTintBadge,
+        color = if (reviewStatus == IdentityReviewStatus.REJECTED) {
+            OverdueColor.copy(alpha = 0.1f)
+        } else {
+            GreenTintBadge
+        },
         border = BorderStroke(1.dp, GreenPrimary.copy(alpha = 0.3f)),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -827,11 +661,19 @@ private fun VerifiedStatusCard(
                     modifier = Modifier.size(22.dp)
                 )
                 Text(
-                    text = "حسابك موثّق بالهوية والسيلفي الحيّ",
+                    text = reviewStatus.labelAr,
                     fontFamily = TajawalFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
                     color = GreenDark
+                )
+            }
+            if (!reviewNote.isNullOrBlank()) {
+                Text(
+                    text = reviewNote,
+                    fontFamily = TajawalFontFamily,
+                    fontSize = 12.sp,
+                    color = InkDetails
                 )
             }
             if (proofHash.isNotBlank()) {
@@ -857,7 +699,7 @@ private fun VerifiedStatusCard(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "حذف بيانات التوثيق",
+                    text = "حذف بيانات الفحص",
                     fontFamily = TajawalFontFamily,
                     fontSize = 12.sp,
                     color = OverdueColor
@@ -902,7 +744,7 @@ private fun ConsentAndPrivacyStep(
             }
 
             Text(
-                text = "• تصوير الوجه الأمامي والخلفي للهوية وفحصهما تلقائيًا على جهازك.\n• التقاط سيلفي حيّ مع اختبار وميض العين أو حركة الرأس لمنع الانتحال.\n• حذف صور الهوية فورًا من الذاكرة المؤقتة، وحفظ نتيجة التحقق وبصمة SHA-256 فقط.",
+                text = "• تصوير الوجه الأمامي والخلفي للهوية واستخراج الحقول العربية محليًا على جهازك (مع مراجعتك لها).\n• التقاط سيلفي محلي مع فحص تموضع الوجه فقط (لا يمنع الصور أو التزييف العميق ولا يجري مطابقة بيومترية 1:1).\n• حذف صور الهوية فورًا من الذاكرة المؤقتة، وحفظ نتيجة الفحص وبصمة SHA-256 فقط.",
                 fontFamily = TajawalFontFamily,
                 fontSize = 13.sp,
                 color = InkDetails,
@@ -955,11 +797,26 @@ private fun ConsentAndPrivacyStep(
 @Composable
 private fun IdCaptureStep(
     hasCameraPermission: Boolean,
+    selectedDocType: IdDocumentType,
+    manualDocNumber: String,
+    extractedFullName: String,
+    extractedAddress: String,
+    extractedDob: String,
+    extractedExpiry: String,
+    hasOcrAutofill: Boolean,
+    onDocTypeSelected: (IdDocumentType) -> Unit,
+    onManualDocNumberChange: (String) -> Unit,
+    onExtractedFullNameChange: (String) -> Unit,
+    onExtractedAddressChange: (String) -> Unit,
+    onExtractedDobChange: (String) -> Unit,
+    onExtractedExpiryChange: (String) -> Unit,
     frontCaptured: Boolean,
     frontFaceOk: Boolean,
     frontChars: Int,
+    frontQuality: IdentityQualityEvaluation?,
     backCaptured: Boolean,
     backChars: Int,
+    backQuality: IdentityQualityEvaluation?,
     isProcessing: Boolean,
     onRequestCameraPermission: () -> Unit,
     onCaptureFront: () -> Unit,
@@ -987,12 +844,145 @@ private fun IdCaptureStep(
                     tint = GreenPrimary
                 )
                 Text(
-                    text = "2. تصوير الوجه الأمامي والخلفي للهوية",
+                    text = "2. نوع الوثيقة وتصوير الوجهين",
                     fontFamily = TajawalFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp,
                     color = InkPrimary
                 )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                IdDocumentType.entries.forEach { docType ->
+                    val selected = docType == selectedDocType
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onDocTypeSelected(docType) },
+                        label = {
+                            Text(
+                                text = when (docType) {
+                                    IdDocumentType.EGYPT_NATIONAL_ID -> "بطاقة مصرية"
+                                    IdDocumentType.PASSPORT -> "جواز سفر"
+                                    IdDocumentType.OTHER_ID -> "هوية أخرى"
+                                },
+                                fontFamily = TajawalFontFamily,
+                                fontSize = 11.sp
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = GreenTintBadge,
+                            selectedLabelColor = GreenDark
+                        ),
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = manualDocNumber,
+                onValueChange = onManualDocNumberChange,
+                label = {
+                    Text(
+                        text = if (selectedDocType == IdDocumentType.EGYPT_NATIONAL_ID) {
+                            "الرقم القومي (14 رقمًا — يُحفظ كبصمة مشفرة محلية فقط)"
+                        } else {
+                            "رقم الوثيقة (اختياري للمطابقة)"
+                        },
+                        fontFamily = TajawalFontFamily,
+                        fontSize = 11.sp
+                    )
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(10.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = FieldBg,
+                    unfocusedContainerColor = FieldBg,
+                    focusedBorderColor = GreenPrimary,
+                    unfocusedBorderColor = BorderLine
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("identity_doc_number_input")
+            )
+
+            if (hasOcrAutofill || frontCaptured || backCaptured) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = NoticeAmberBg,
+                    border = BorderStroke(1.dp, NoticeAmberBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "مستخرج آليًا عبر OCR — يرجى المراجعة (ليس توثيقًا حكوميًا)",
+                            fontFamily = TajawalFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            color = NoticeAmberText
+                        )
+                        OutlinedTextField(
+                            value = extractedFullName,
+                            onValueChange = onExtractedFullNameChange,
+                            label = { Text("الاسم المستخرج (قابل للتعديل)", fontFamily = TajawalFontFamily, fontSize = 11.sp) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = CardWhite,
+                                unfocusedContainerColor = CardWhite,
+                                focusedBorderColor = GreenPrimary,
+                                unfocusedBorderColor = BorderLine
+                            ),
+                            modifier = Modifier.fillMaxWidth().testTag("ocr_extracted_fullname_input")
+                        )
+                        OutlinedTextField(
+                            value = extractedAddress,
+                            onValueChange = onExtractedAddressChange,
+                            label = { Text("العنوان المستخرج (قابل للتعديل)", fontFamily = TajawalFontFamily, fontSize = 11.sp) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = CardWhite,
+                                unfocusedContainerColor = CardWhite,
+                                focusedBorderColor = GreenPrimary,
+                                unfocusedBorderColor = BorderLine
+                            ),
+                            modifier = Modifier.fillMaxWidth().testTag("ocr_extracted_address_input")
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = extractedDob,
+                                onValueChange = onExtractedDobChange,
+                                label = { Text("تاريخ الميلاد", fontFamily = TajawalFontFamily, fontSize = 11.sp) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(10.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = CardWhite,
+                                    unfocusedContainerColor = CardWhite,
+                                    focusedBorderColor = GreenPrimary,
+                                    unfocusedBorderColor = BorderLine
+                                ),
+                                modifier = Modifier.weight(1f).testTag("ocr_extracted_dob_input")
+                            )
+                            OutlinedTextField(
+                                value = extractedExpiry,
+                                onValueChange = onExtractedExpiryChange,
+                                label = { Text("تاريخ الانتهاء", fontFamily = TajawalFontFamily, fontSize = 11.sp) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(10.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = CardWhite,
+                                    unfocusedContainerColor = CardWhite,
+                                    focusedBorderColor = GreenPrimary,
+                                    unfocusedBorderColor = BorderLine
+                                ),
+                                modifier = Modifier.weight(1f).testTag("ocr_extracted_expiry_input")
+                            )
+                        }
+                    }
+                }
             }
 
             if (!hasCameraPermission) {
@@ -1017,7 +1007,7 @@ private fun IdCaptureStep(
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), color = GreenPrimary, strokeWidth = 2.dp)
                     Text(
-                        text = "جارٍ فحص الهوية عبر OCR واكتشاف الوجه على جهازك...",
+                        text = "جارٍ فحص الجودة و OCR واكتشاف الوجه على جهازك...",
                         fontFamily = TajawalFontFamily,
                         fontSize = 12.sp,
                         color = InkMuted
@@ -1151,7 +1141,7 @@ private fun IdCaptureStep(
                         .testTag("proceed_to_selfie_button")
                 ) {
                     Text(
-                        text = "التالي: السيلفي الحيّ",
+                        text = "التالي: التقاط سيلفي",
                         fontFamily = TajawalFontFamily,
                         fontWeight = FontWeight.Bold
                     )
@@ -1195,19 +1185,20 @@ private fun LiveSelfieLivenessStep(
                     tint = GreenPrimary
                 )
                 Text(
-                    text = "3. السيلفي الحيّ ومكافحة الانتحال",
+                    text = "3. التقاط سيلفي محلي (فحص تموضع الوجه فقط)",
                     fontFamily = TajawalFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
+                    fontSize = 16.sp,
                     color = InkPrimary
                 )
             }
 
             Text(
-                text = "انظر إلى الكاميرا الأمامية ثم ارمش بعينيك أو حرّك رأسك قليلاً لليمين أو اليسار لتأكيد وجودك الحقيقي.",
+                text = "انظر إلى الكاميرا الأمامية ثم ارمش أو حرّك رأسك داخل الإطار. ملاحظة: هذا فحص سطحي لتموضع الوجه فقط، لا يمنع الصور أو التزييف العميق ولا يجري مطابقة بيومترية 1:1.",
                 fontFamily = TajawalFontFamily,
-                fontSize = 13.sp,
-                color = InkDetails
+                fontSize = 12.sp,
+                color = InkDetails,
+                lineHeight = 19.sp
             )
 
             if (!hasCameraPermission) {
@@ -1301,13 +1292,13 @@ private fun LiveSelfieLivenessStep(
                             )
                             Text(
                                 text = when {
-                                    livenessPassed -> "تم التحقق من الحيوية بنجاح!"
-                                    liveFaceDetected -> "وجهك ظاهر — ارمش أو حرّك رأسك قليلاً"
+                                    livenessPassed -> "تم رصد حركة/ومضة وجه أمام الكاميرا (فحص تموضع فقط)"
+                                    liveFaceDetected -> "الوجه داخل الإطار — ارمش أو حرّك رأسك قليلاً"
                                     else -> "ضع وجهك داخل الإطار"
                                 },
                                 fontFamily = TajawalFontFamily,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 color = if (livenessPassed) GreenDark else NoticeAmberText
                             )
                         }
