@@ -184,7 +184,7 @@ class FailClosedAndParitySecurityTest {
     }
 
     @Test
-    fun `multi-PDF exportedPdfSha256History retains previous exports up to 10 and detects tampering`() {
+    fun `multi-PDF history is retained but never treated as proof`() {
         val h1 = "11".repeat(32)
         val h2 = "22".repeat(32)
         val h3 = "33".repeat(32)
@@ -214,15 +214,15 @@ class FailClosedAndParitySecurityTest {
 
         assertEquals(listOf(h1, h2), proof2.exportedPdfSha256History)
         assertEquals(
-            AuthenticityVerdict.DOCUMENT_MATCH,
+            AuthenticityVerdict.DOCUMENT_UNVERIFIED,
             AgreementIntegrityEngine.evaluateAuthenticity(proof2, proof2.refCode, selectedDocumentSha256 = h1).verdict
         )
         assertEquals(
-            AuthenticityVerdict.DOCUMENT_MATCH,
+            AuthenticityVerdict.DOCUMENT_UNVERIFIED,
             AgreementIntegrityEngine.evaluateAuthenticity(proof2, proof2.refCode, selectedDocumentSha256 = h2).verdict
         )
         assertEquals(
-            AuthenticityVerdict.DOCUMENT_MISMATCH_TAMPERED,
+            AuthenticityVerdict.DOCUMENT_UNVERIFIED,
             AgreementIntegrityEngine.evaluateAuthenticity(proof2, proof2.refCode, selectedDocumentSha256 = h3).verdict
         )
     }

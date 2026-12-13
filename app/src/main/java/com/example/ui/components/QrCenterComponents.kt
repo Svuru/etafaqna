@@ -916,7 +916,8 @@ fun AgreementAuthenticityCheckerDialog(
                 if (verdict != null && verdict != AuthenticityVerdict.NOT_FOUND && verdict != AuthenticityVerdict.UNAVAILABLE_OFFLINE) {
                     val isTamperedOrDanger = verdict == AuthenticityVerdict.DOCUMENT_MISMATCH_TAMPERED ||
                         verdict == AuthenticityVerdict.AGREEMENT_REVOKED
-                    val isWarning = verdict == AuthenticityVerdict.AGREEMENT_SUPERSEDED
+                    val isWarning = verdict == AuthenticityVerdict.AGREEMENT_SUPERSEDED ||
+                        verdict == AuthenticityVerdict.DOCUMENT_UNVERIFIED || verdict == AuthenticityVerdict.PARTIAL_SNAPSHOT_MATCH
                     val bgColor = when {
                         isTamperedOrDanger -> OverdueColor.copy(alpha = 0.1f)
                         isWarning -> NoticeAmberBg
@@ -982,7 +983,7 @@ fun AgreementAuthenticityCheckerDialog(
                                 )
                                 proof.exportedPdfSha256?.takeIf { it.isNotBlank() }?.let { pdfHash ->
                                     Text(
-                                        text = "بصمة PDF الرسمية: ${pdfHash.take(24)}…",
+                                        text = "بصمة PDF مبلّغ عنها (غير موثقة): ${pdfHash.take(24)}…",
                                         fontFamily = DmSansFontFamily,
                                         fontSize = 11.sp,
                                         color = InkMuted

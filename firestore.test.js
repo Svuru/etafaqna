@@ -19,6 +19,7 @@ const emulatorPort = parseInt(emulatorPortStr, 10);
 
 const SAMPLE_HASH =
   "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+const SECURE_TEST_INVITE = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 
 before(async () => {
   const rules = fs.readFileSync("./firestore.rules", "utf8");
@@ -118,7 +119,7 @@ test("Contract lifecycle: create, invite lookup, join, attach, sign, lock, compl
   const eve = testEnv.authenticatedContext(EVE_UID).firestore();
   const t1 = new Date(Date.now() - 10000);
   const contractId = "contract_001";
-  const inviteCode = "ETQ49X2K";
+  const inviteCode = SECURE_TEST_INVITE;
 
   // 1. Alice creates a draft contract
   await assertSucceeds(
@@ -158,7 +159,7 @@ test("Contract lifecycle: create, invite lookup, join, attach, sign, lock, compl
         creatorName: "أحمد",
         creatorEmail: "ahmed@example.com",
         memberUids: [ALICE_UID],
-        inviteCode: "ETQ11111",
+        inviteCode: SECURE_TEST_INVITE,
         contractType: "GENERAL",
         title: "bad",
         terms: "",
@@ -197,9 +198,10 @@ test("Contract lifecycle: create, invite lookup, join, attach, sign, lock, compl
   // Bob is not a member yet so cannot read contract directly
   await assertFails(bob.collection("contracts").doc(contractId).get());
 
-  // 3. Bob looks up exact secret invite code, then joins contract
-  await assertSucceeds(bob.collection("invites").doc(inviteCode).get());
-  await assertSucceeds(
+  // 3. Bob cannot use the client as an invite lookup oracle or join directly.
+  // The trusted Worker performs lookup and membership update after validation.
+  await assertFails(bob.collection("invites").doc(inviteCode).get());
+  await assertFails(
     bob
       .collection("contracts")
       .doc(contractId)
@@ -209,6 +211,13 @@ test("Contract lifecycle: create, invite lookup, join, attach, sign, lock, compl
         updatedAt: new Date(Date.now() - 4000),
       })
   );
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("contracts").doc(contractId).update({
+      memberUids: [ALICE_UID, BOB_UID],
+      status: "PENDING_APPROVALS",
+      updatedAt: new Date(Date.now() - 4000),
+    });
+  });
 
   // Now Bob can read the contract, Eve still cannot
   await assertSucceeds(bob.collection("contracts").doc(contractId).get());
@@ -510,7 +519,7 @@ test("Creator can sync memberUids across prior subcollection docs when counterpa
       creatorName: "أحمد",
       creatorEmail: "ahmed@example.com",
       memberUids: [ALICE_UID],
-      inviteCode: "ETQSYNC1",
+      inviteCode: SECURE_TEST_INVITE,
       contractType: "LOAN",
       title: "سلفة مع مرفق مسبق",
       terms: "بنود واضحة",
@@ -552,13 +561,20 @@ test("Creator can sync memberUids across prior subcollection docs when counterpa
     });
   });
 
-  await assertSucceeds(
+  await assertFails(
     bob.collection("contracts").doc(contractId).update({
       memberUids: [ALICE_UID, BOB_UID],
       status: "PENDING_APPROVALS",
       updatedAt: new Date(Date.now() - 2000),
     })
   );
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("contracts").doc(contractId).update({
+      memberUids: [ALICE_UID, BOB_UID],
+      status: "PENDING_APPROVALS",
+      updatedAt: new Date(Date.now() - 2000),
+    });
+  });
 
   // Client activity logs are append-only/immutable even for creator (no post-create update or delete)
   await assertFails(
@@ -591,10 +607,17 @@ test("Creator can sync memberUids across prior subcollection docs when counterpa
 
 test("Bilateral shared spaces isolate members, enforce canonical ID, and hold documents, contracts & payment memos", async () => {
   const alice = testEnv.authenticatedContext(ALICE_UID, { email: "ahmed@example.com" }).firestore();
-  const bob = testEnv.authenticatedContext(BOB_UID, { email: "sara@example.com" }).firestore();
+  const bob = testEnv.authenticatedContext(BOB_UID, { email: "sara@example.com", email_verified: true }).firestore();
   const eve = testEnv.authenticatedContext(EVE_UID, { email: "eve@example.com" }).firestore();
   const t1 = new Date(Date.now() - 10000);
   const spaceId = `${ALICE_UID}_${BOB_UID}`;
+
+  // The trusted join has already established both contract members.
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("contracts").doc("space_source").set({
+      memberUids: [ALICE_UID, BOB_UID]
+    });
+  });
 
   // Non-canonical spaceId (not sorted pair uidA_uidB) must be rejected
   await assertFails(
@@ -611,6 +634,7 @@ test("Bilateral shared spaces isolate members, enforce canonical ID, and hold do
   // Alice and Bob create their bilateral shared space using canonical sorted ID
   await assertSucceeds(
     bob.collection("spaces").doc(spaceId).set({
+      sourceContractId: "space_source",
       memberUids: [ALICE_UID, BOB_UID],
       title: "مساحة أحمد و سارة",
       partyNames: ["أحمد", "سارة"],
@@ -700,7 +724,7 @@ test("Bilateral shared spaces isolate members, enforce canonical ID, and hold do
       creatorName: "أحمد",
       creatorEmail: "ahmed@example.com",
       memberUids: [ALICE_UID],
-      inviteCode: "ETQINV01",
+      inviteCode: SECURE_TEST_INVITE,
       invitedPartyName: "سارة",
       invitedPartyContact: "sara@example.com",
       contractType: "PROMISSORY_NOTE",
@@ -716,7 +740,7 @@ test("Bilateral shared spaces isolate members, enforce canonical ID, and hold do
     })
   );
   await assertSucceeds(
-    alice.collection("invites").doc("ETQINV01").set({
+    alice.collection("invites").doc(SECURE_TEST_INVITE).set({
       contractId: "invited_c1",
       creatorId: ALICE_UID,
       creatorName: "أحمد",
@@ -725,7 +749,7 @@ test("Bilateral shared spaces isolate members, enforce canonical ID, and hold do
       invitedName: "سارة",
       invitedContact: "sara@example.com",
       inviteChannel: "EMAIL",
-      shareLink: "https://etafaqna.app/join?code=ETQINV01",
+      shareLink: `https://etafaqna.app/join?code=${SECURE_TEST_INVITE}`,
       status: "OPEN",
       createdAt: t1,
     })
@@ -747,7 +771,7 @@ test("Bilateral shared spaces isolate members, enforce canonical ID, and hold do
       creatorEmail: "ahmed@example.com",
       memberUids: [ALICE_UID, BOB_UID],
       spaceId,
-      inviteCode: "ETQFUT01",
+      inviteCode: SECURE_TEST_INVITE,
       invitedPartyName: "سارة",
       requirePhoneVerification: true,
       contractType: "PROMISSORY_NOTE",
@@ -1106,7 +1130,7 @@ test("Document categories and tags validate enums/limits and allow member catego
       creatorEmail: "a@e.com",
       memberUids: [ALICE_UID, BOB_UID],
       spaceId,
-      inviteCode: "ETQCAT01",
+      inviteCode: SECURE_TEST_INVITE,
       contractType: "RENTAL",
       title: "عقد إيجار شقة",
       terms: "بنود الإيجار",
@@ -1130,7 +1154,7 @@ test("Document categories and tags validate enums/limits and allow member catego
       creatorEmail: "a@e.com",
       memberUids: [ALICE_UID, BOB_UID],
       spaceId,
-      inviteCode: "ETQCAT02",
+      inviteCode: SECURE_TEST_INVITE,
       contractType: "RENTAL",
       title: "عقد إيجار شقة",
       terms: "بنود الإيجار",
@@ -1154,7 +1178,7 @@ test("Document categories and tags validate enums/limits and allow member catego
       creatorEmail: "a@e.com",
       memberUids: [ALICE_UID, BOB_UID],
       spaceId,
-      inviteCode: "ETQCAT03",
+      inviteCode: SECURE_TEST_INVITE,
       contractType: "RENTAL",
       title: "عقد إيجار شقة المعادي",
       terms: "بنود الإيجار",
@@ -1378,8 +1402,14 @@ test("Egy Cloud Secure ID: credentials, sessions, audit, recovery state (no plai
   );
 
   // Dynamic QR challenges, approvals, and authenticity registry writes are ALL Worker-only in Phase 4
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("contracts").doc("space_source_qr").set({
+      memberUids: [ALICE_UID, BOB_UID]
+    });
+  });
   await assertSucceeds(
     alice.collection("spaces").doc(`${ALICE_UID}_${BOB_UID}`).set({
+      sourceContractId: "space_source_qr",
       memberUids: [ALICE_UID, BOB_UID],
       title: "مساحة المصادقة",
       partyNames: ["أحمد", "سارة"],
@@ -1395,7 +1425,7 @@ test("Egy Cloud Secure ID: credentials, sessions, audit, recovery state (no plai
       creatorEmail: "ahmed@example.com",
       memberUids: [ALICE_UID, BOB_UID],
       spaceId: `${ALICE_UID}_${BOB_UID}`,
-      inviteCode: "ETQQR001",
+      inviteCode: SECURE_TEST_INVITE,
       contractType: "GENERAL",
       title: "اتفاقية تحدي QR",
       terms: "بنود",
@@ -1417,7 +1447,7 @@ test("Egy Cloud Secure ID: credentials, sessions, audit, recovery state (no plai
       issuerUid: ALICE_UID,
       issuerDisplayName: "أحمد",
       targetContractId: "c_qr_1",
-      targetInviteCode: "ETQQR001",
+      targetInviteCode: SECURE_TEST_INVITE,
       status: "ACTIVE",
       createdAtMs: now,
       expiresAtMs: now + 120000,
@@ -1732,7 +1762,22 @@ test("Final Handover Rules: securitySessions locks uid/createdAtMs on update and
     })
   );
 
-  // Valid v1 -> v2 bump resets signatureCount cleanly to 0 while staying PENDING_APPROVALS
+  // Temporary fail-closed safeguard: partial signatures block attachment
+  // mutations, even if a client attempts to reset the count and bump version.
+  await assertFails(
+    alice.collection("contracts").doc("c_v1_v2").update({
+      attachmentCount: 1,
+      attachmentHashes: [v2Hash],
+      snapshotHash: v2Hash,
+      version: 2,
+      signatureCount: 0,
+      updatedAt: new Date(now),
+    })
+  );
+  // A new unsigned revision remains able to add an attachment.
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("contracts").doc("c_v1_v2").update({ signatureCount: 0 });
+  });
   await assertSucceeds(
     alice.collection("contracts").doc("c_v1_v2").update({
       attachmentCount: 1,

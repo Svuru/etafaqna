@@ -106,6 +106,11 @@ data class ServerFactorResetResult(
     val recoveryHoldUntilMs: Long
 )
 
+data class ServerContractJoinResult(
+    val contractId: String,
+    val alreadyMember: Boolean
+)
+
 interface PasskeyRpClient {
     val isConfigured: Boolean
     val relyingPartyId: String
@@ -263,6 +268,13 @@ interface PasskeyRpClient {
         Result.failure(UnsupportedOperationException("RP_NOT_IMPLEMENTED"))
 
     suspend fun clearIdentityStatus(firebaseIdToken: String): Result<ServerIdentityResult> =
+        Result.failure(UnsupportedOperationException("RP_NOT_IMPLEMENTED"))
+
+    /** A contract invitation can only be redeemed by the authenticated server. */
+    suspend fun joinContractByInvite(
+        firebaseIdToken: String,
+        inviteCode: String
+    ): Result<ServerContractJoinResult> =
         Result.failure(UnsupportedOperationException("RP_NOT_IMPLEMENTED"))
 
     suspend fun approveContract(
@@ -766,9 +778,15 @@ class HttpPasskeyRpClient(
                     presentedDocumentSha256 = documentSha256
                 )
             }
-            val verdict = runCatching {
-                AuthenticityVerdict.valueOf(obj.optString("verdict", "RECORD_VERIFIED"))
-            }.getOrDefault(AuthenticityVerdict.RECORD_VERIFIED)
+            val serverVerdict = runCatching {
+                AuthenticityVerdict.valueOf(obj.optString("verdict"))
+            }.getOrDefault(AuthenticityVerdict.UNAVAILABLE_OFFLINE)
+            val verdict = when {
+                serverVerdict == AuthenticityVerdict.AGREEMENT_REVOKED || serverVerdict == AuthenticityVerdict.AGREEMENT_SUPERSEDED -> serverVerdict
+                !documentSha256.isNullOrBlank() -> AuthenticityVerdict.DOCUMENT_UNVERIFIED
+                obj.optBoolean("partialSnapshotHashMatch", false) -> AuthenticityVerdict.PARTIAL_SNAPSHOT_MATCH
+                else -> serverVerdict
+            }
             val singlePdf = obj.optString("exportedPdfSha256").takeIf { it.isNotBlank() && it != "null" }
             val pdfHistoryArr = obj.optJSONArray("exportedPdfSha256History")
             val pdfHistory = if (pdfHistoryArr != null) {
@@ -846,6 +864,24 @@ class HttpPasskeyRpClient(
                 verifiedAtMs = null
             )
         }
+    }
+
+    override suspend fun joinContractByInvite(
+        firebaseIdToken: String,
+        inviteCode: String
+    ): Result<ServerContractJoinResult> = requestJson(
+        "POST",
+        "/v1/contracts/join",
+        firebaseIdToken,
+        JSONObject().put("inviteCode", inviteCode)
+    ).mapCatching { raw ->
+        val obj = JSONObject(raw)
+        val contractId = obj.optString("contractId").trim()
+        require(contractId.isNotBlank()) { "MISSING_CONTRACT_ID" }
+        ServerContractJoinResult(
+            contractId = contractId,
+            alreadyMember = obj.optBoolean("alreadyMember", false)
+        )
     }
 
     override suspend fun approveContract(
@@ -1163,6 +1199,8 @@ class HttpPasskeyRpClient(
                     val friendlyMsg = when {
                         uncertainCommit || code == 504 ->
                             "انتهت مهلة تأكيد العملية على الخادم وقد تكون نُفذت بالفعل — حدّث الحالة وتحقق من السجل قبل إعادة المحاولة (RP_HTTP_$code: ${serverError.ifBlank { text }})."
+                        path == "/v1/contracts/join" && serverError == "INVITE_INVALID_OR_UNAVAILABLE" ->
+                            "تعذر استخدام الدعوة؛ تأكد من الكود وتسجيل الدخول بالحساب المدعو أو برقم الهاتف المدعو والموثق في Firebase. إذا لم يكن الرقم موثقًا فلن تنجح الدعوة الهاتفية."
                         code == 409 && serverError == "CONCURRENT_MODIFICATION_CONFLICT" ->
                             "تعذر إتمام الطلب بسبب تعديل متزامن — حدّث الصفحة وتحقق من أحدث حالة (RP_HTTP_409: $serverError)."
                         code == 503 ->

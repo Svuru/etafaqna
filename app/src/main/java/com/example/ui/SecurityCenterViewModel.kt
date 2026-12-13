@@ -265,6 +265,11 @@ class SecurityCenterViewModel(
         val profile = remote.profile
         val contracts = remote.contracts
         val recoverySnap = remote.recovery
+        // A missing profile means its server-owned epoch is unknown: fail
+        // closed until the profile has loaded instead of showing stale keys.
+        val effectiveCredentials = remote.credentials.map {
+            it.effectiveForSecurityEpoch(profile?.securityEpoch)
+        }
         val currentSessionId = secureIdSdk.sessionSecurityManager.currentSessionId
 
         val participationCount = contracts.count { it.memberUids.contains(currentUserId) }
@@ -292,7 +297,7 @@ class SecurityCenterViewModel(
         val authInput = AuthCore.AuthEvaluationInput(
             firebaseUid = currentUserId,
             email = email,
-            passkeys = remote.credentials,
+            passkeys = effectiveCredentials,
             totpConfig = totpConfig,
             legacyVerifiedPhone = profile?.effectiveVerifiedPhone,
             isLegacyPhoneVerified = profile?.hasVerifiedPhone == true,
@@ -317,7 +322,7 @@ class SecurityCenterViewModel(
 
         val isRpConfigured = secureIdSdk.passkeyManager.isRpConfigured()
         val hasActiveStrongFactor = isRpConfigured && (
-            remote.credentials.any { it.active && it.mode == PasskeyMode.FIDO2_RP_CONFIGURED.wireValue } ||
+            effectiveCredentials.any { it.active && it.mode == PasskeyMode.FIDO2_RP_CONFIGURED.wireValue } ||
                 (recoverySnap.totpEnabled && recoverySnap.totpServerBacked)
             )
 
@@ -329,7 +334,7 @@ class SecurityCenterViewModel(
             categoryStatuses = AuthCore.evaluateVerificationCategories(authInput),
             passkeyMode = secureIdSdk.passkeyManager.currentPasskeyMode(),
             isRpConfigured = isRpConfigured,
-            passkeys = remote.credentials,
+            passkeys = effectiveCredentials,
             sessions = decoratedSessions,
             currentSessionId = currentSessionId,
             currentSessionRevokedRemotely = revokedRemotely,

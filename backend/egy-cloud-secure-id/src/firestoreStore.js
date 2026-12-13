@@ -155,12 +155,104 @@ function assertNoActiveRecoveryHold(profile, nowMs) {
   }
 }
 
+function currentSecurityEpoch(profile) {
+  if (!profile || profile.securityEpoch === undefined || profile.securityEpoch === null) return 0;
+  const epoch = Number(profile.securityEpoch);
+  if (!Number.isSafeInteger(epoch) || epoch < 0) throw new Error("SECURITY_EPOCH_INVALID");
+  return epoch;
+}
+
+function currentFactorVersion(profile) {
+  if (!profile || profile.securityFactorVersion === undefined || profile.securityFactorVersion === null) return 0;
+  const version = Number(profile.securityFactorVersion);
+  if (!Number.isSafeInteger(version) || version < 0) throw new Error("SECURITY_FACTOR_VERSION_INVALID");
+  return version;
+}
+
+function requireCurrentSecurityEpoch(record, profile) {
+  const storedEpoch = record?.securityEpoch === undefined || record?.securityEpoch === null
+    ? 0 : Number(record.securityEpoch);
+  if (!Number.isSafeInteger(storedEpoch) || storedEpoch !== currentSecurityEpoch(profile)) {
+    throw new Error("STRONG_AUTH_SECURITY_EPOCH_STALE");
+  }
+}
+
+function makeIssuedGrantRecord(uid, grantId, binding, nowMs, authMethod, securityEpoch = 0) {
+  if (!grantId || !uid || !binding || !["SERVER_TOTP", "RECOVERY_CODE"].includes(authMethod)) {
+    throw new Error("AUTH_GRANT_INVALID");
+  }
+  return {
+    grantId, uid, authMethod, credentialId: null, securityEpoch,
+    boundAction: binding.boundAction || null,
+    boundTargetId: binding.boundTargetId || null,
+    boundContractVersion: binding.boundContractVersion ?? null,
+    boundSnapshotHash: binding.boundSnapshotHash ? String(binding.boundSnapshotHash).toLowerCase() : null,
+    boundSessionId: binding.boundSessionId || null,
+    boundChallengeHash: binding.boundChallengeHash ? String(binding.boundChallengeHash).toLowerCase() : null,
+    createdAtMs: nowMs, expiresAtMs: nowMs + 300_000,
+    usedAtMs: null, usedAction: null, usedTargetId: null
+  };
+}
+
+// Invite possession, not knowledge of a contract id, authorizes a join.
+// The invite document is client-created, so every relationship is checked
+// against the authoritative contract before the Worker grants membership.
+function validateInviteForJoin(invite, contract, inviteCode, uid, principal) {
+  if (
+    !invite || !contract ||
+    typeof invite.contractId !== "string" ||
+    !/^[A-Za-z0-9_-]{1,128}$/.test(invite.contractId) ||
+    !constantTimeEqualStr(String(contract.inviteCode || ""), inviteCode) ||
+    !constantTimeEqualStr(String(invite.creatorId || ""), String(contract.creatorId || "")) ||
+    !contract.creatorId || !Array.isArray(contract.memberUids) ||
+    !contract.memberUids.includes(contract.creatorId)
+  ) throw new Error("INVITE_INVALID_OR_UNAVAILABLE");
+
+  // Only trusted, verified identity claims from the authenticated Firebase ID
+  // token can satisfy a recipient-bound invitation. Do not disclose whether
+  // a code exists or which recipient was expected on rejection.
+  const contact = typeof invite.invitedContact === "string" ? invite.invitedContact.trim() : "";
+  const contractContact = typeof contract.invitedPartyContact === "string"
+    ? contract.invitedPartyContact.trim() : "";
+  const channel = invite.inviteChannel;
+  let recipientMatches = false;
+  // The target stored on the parent agreement and the invite must agree.
+  // In particular, changing only a targeted invite to a bearer LINK must not
+  // bypass the recipient shown on the agreement. A non-atomic client edit may
+  // temporarily make them differ; that interval deliberately fails closed.
+  if (channel === "LINK" && !contact && !contractContact) {
+    recipientMatches = true;
+  } else if (channel === "EMAIL" && principal?.emailVerified === true && typeof principal.email === "string") {
+    const email = principal.email.trim().toLowerCase();
+    const expected = contact.toLowerCase();
+    recipientMatches = Boolean(expected && expected.includes("@") && !/\s/.test(expected) &&
+      contractContact.toLowerCase() === expected && email === expected);
+  } else if (channel === "PHONE" && typeof principal?.phoneNumber === "string") {
+    const phone = principal.phoneNumber.trim();
+    recipientMatches = /^\+[1-9]\d{6,14}$/.test(contact) && contractContact === contact && phone === contact;
+  }
+  if (!recipientMatches) throw new Error("INVITE_INVALID_OR_UNAVAILABLE");
+
+  // A replay by an existing member is safe after an uncertain commit; the
+  // invite must still be bound to the same contract and creator.
+  if (contract.memberUids.includes(uid)) {
+    return { contractId: invite.contractId, alreadyMember: true };
+  }
+  if (
+    invite.status !== "OPEN" ||
+    !["DRAFT", "PENDING_APPROVALS"].includes(contract.status) ||
+    contract.memberUids.length !== 1
+  ) throw new Error("INVITE_INVALID_OR_UNAVAILABLE");
+  return { contractId: invite.contractId, alreadyMember: false };
+}
+
 // =========================================================================
 // 1. In-Memory Store (for deterministic unit/security tests & local dev opt-in)
 // =========================================================================
 
 export function createMemorySecureIdBackendStore({
   contractsSeed = {},
+  invitesSeed = {},
   usersSeed = {},
   approvalsSeed = {},
   signaturesSeed = {}
@@ -174,6 +266,7 @@ export function createMemorySecureIdBackendStore({
   const rateLimits = new Map();
   const strongAuthGrants = new Map();
   const contracts = new Map(Object.entries(contractsSeed));
+  const invites = new Map(Object.entries(invitesSeed));
   const users = new Map(Object.entries(usersSeed));
   const approvals = new Map(Object.entries(approvalsSeed)); // key: `${contractId}/${approvalId}`
   const signatures = new Map(Object.entries(signaturesSeed)); // key: `${contractId}/${uid}`
@@ -184,6 +277,7 @@ export function createMemorySecureIdBackendStore({
     if (!params.grantId) throw new Error("STRONG_AUTH_GRANT_REQUIRED");
     const grant = strongAuthGrants.get(params.grantId);
     validateStrongAuthGrantConsumption(grant, params);
+    requireCurrentSecurityEpoch(grant, users.get(params.uid));
     return grant;
   }
 
@@ -191,6 +285,7 @@ export function createMemorySecureIdBackendStore({
     if (!params.grantId) throw new Error("STRONG_AUTH_GRANT_REQUIRED");
     const grant = strongAuthGrants.get(params.grantId);
     validateStrongAuthGrantConsumption(grant, params);
+    requireCurrentSecurityEpoch(grant, users.get(params.uid));
     const updatedGrant = {
       ...grant,
       usedAtMs: params.nowMs,
@@ -207,6 +302,14 @@ export function createMemorySecureIdBackendStore({
 
   return {
     isPersistent: false,
+
+    async getSecurityEpoch(uid) {
+      return currentSecurityEpoch(users.get(uid));
+    },
+    async getSecurityState(uid) {
+      const profile = users.get(uid);
+      return { securityEpoch: currentSecurityEpoch(profile), factorVersion: currentFactorVersion(profile) };
+    },
 
     async peekStrongAuthGrant(params) {
       return peekStrongAuthGrantInMemory(params);
@@ -227,13 +330,24 @@ export function createMemorySecureIdBackendStore({
       boundSnapshotHash = null,
       boundSessionId = null,
       boundChallengeHash = null,
+      expectedSecurityEpoch = null,
       nowMs,
       ttlMs = 300_000
     }) {
       if (strongAuthGrants.has(grantId)) throw new Error("STRONG_AUTH_GRANT_EXISTS");
+      const securityEpoch = currentSecurityEpoch(users.get(uid));
+      if (expectedSecurityEpoch !== null && Number(expectedSecurityEpoch) !== securityEpoch) {
+        throw new Error("STRONG_AUTH_SECURITY_EPOCH_STALE");
+      }
+      if (expectedSecurityEpoch !== null && authMethod === "WEBAUTHN_PASSKEY") {
+        const credential = credentials.get(credentialId);
+        if (!credential?.active || credential.uid !== uid) throw new Error("UNKNOWN_OR_REVOKED_CREDENTIAL");
+        requireCurrentSecurityEpoch(credential, users.get(uid));
+      }
       const record = {
         grantId,
         uid,
+        securityEpoch,
         authMethod,
         credentialId,
         boundAction: boundAction || null,
@@ -266,19 +380,32 @@ export function createMemorySecureIdBackendStore({
       return rec;
     },
     async listUserCredentials(uid, includeRevoked = false) {
-      return Array.from(credentials.values()).filter(
-        (c) => c.uid === uid && (includeRevoked || c.active)
-      );
+      const profile = users.get(uid);
+      return Array.from(credentials.values()).filter((c) => c.uid === uid).map((credential) => {
+        try { requireCurrentSecurityEpoch(credential, profile); return credential; }
+        catch { return { ...credential, active: false }; }
+      }).filter((credential) => includeRevoked || credential.active);
     },
     async getCredential(credentialId) {
-      return credentials.get(credentialId) || null;
+      const credential = credentials.get(credentialId) || null;
+      if (!credential) return null;
+      try { requireCurrentSecurityEpoch(credential, users.get(credential.uid)); return credential; }
+      catch { return { ...credential, active: false }; }
     },
-    async saveCredential(record) {
+    async saveCredential(record, { expectedSecurityEpoch = null, expectedFactorVersion = null } = {}) {
+      const profile = users.get(record.uid);
+      const securityEpoch = currentSecurityEpoch(profile);
+      const factorVersion = currentFactorVersion(profile);
+      if (expectedSecurityEpoch !== null && Number(expectedSecurityEpoch) !== securityEpoch) {
+        throw new Error("STRONG_AUTH_SECURITY_EPOCH_STALE");
+      }
+      if (expectedFactorVersion !== null && Number(expectedFactorVersion) !== factorVersion) throw new Error("STRONG_AUTH_FACTOR_STATE_STALE");
       const existing = credentials.get(record.credentialId);
       if (existing && !constantTimeEqualStr(existing.uid, record.uid)) {
         throw new Error("CREDENTIAL_OWNERSHIP_CONFLICT");
       }
-      credentials.set(record.credentialId, record);
+      credentials.set(record.credentialId, { ...record, securityEpoch });
+      users.set(record.uid, { ...(profile || { userId: record.uid }), securityFactorVersion: factorVersion + 1 });
     },
     async updateCredentialUsage(credentialId, uidOrSignCount, maybeSignCount, maybeLastUsedAtMs) {
       const uid = typeof uidOrSignCount === "string" ? uidOrSignCount : null;
@@ -286,6 +413,7 @@ export function createMemorySecureIdBackendStore({
       const lastUsedAtMs = uid !== null ? maybeLastUsedAtMs : maybeSignCount;
       const existing = credentials.get(credentialId);
       if (!existing || !existing.active) throw new Error("UNKNOWN_OR_REVOKED_CREDENTIAL");
+      requireCurrentSecurityEpoch(existing, users.get(existing.uid));
       if (uid !== null && !constantTimeEqualStr(existing.uid, uid)) {
         throw new Error("CREDENTIAL_OWNERSHIP_CONFLICT");
       }
@@ -310,29 +438,47 @@ export function createMemorySecureIdBackendStore({
         revokedAtMs: existing.revokedAtMs || nowMs
       };
       credentials.set(credentialId, updated);
+      if (existing.active) {
+        const profile = users.get(uid);
+        users.set(uid, { ...(profile || { userId: uid }), securityFactorVersion: currentFactorVersion(profile) + 1 });
+      }
       return updated;
     },
 
     // Server-Side Encrypted TOTP State (atomic verification transactions)
     async getTotpState(uid) {
-      return totpState.get(uid) || null;
+      const state = totpState.get(uid) || null;
+      if (!state) return null;
+      try { requireCurrentSecurityEpoch(state, users.get(uid)); return state; }
+      catch { return null; }
     },
-    async saveTotpState(uid, state) {
-      totpState.set(uid, state);
+    async saveTotpState(uid, state, { expectedSecurityEpoch = null, expectedFactorVersion = null } = {}) {
+      const profile = users.get(uid);
+      const securityEpoch = currentSecurityEpoch(profile);
+      const factorVersion = currentFactorVersion(profile);
+      if (expectedSecurityEpoch !== null && Number(expectedSecurityEpoch) !== securityEpoch) throw new Error("STRONG_AUTH_SECURITY_EPOCH_STALE");
+      if (expectedFactorVersion !== null && Number(expectedFactorVersion) !== factorVersion) throw new Error("STRONG_AUTH_FACTOR_STATE_STALE");
+      totpState.set(uid, { ...state, pendingSecurityEpoch: securityEpoch, pendingFactorVersion: factorVersion });
     },
     async deleteTotpState(uid) {
       totpState.delete(uid);
     },
     async confirmTotpTransaction(uid, confirmFn, nowMs, grantParams = null) {
       const state = totpState.get(uid) || null;
+      const securityEpoch = currentSecurityEpoch(users.get(uid));
+      const factorVersion = currentFactorVersion(users.get(uid));
+      if (Number(state?.pendingSecurityEpoch ?? 0) !== securityEpoch) throw new Error("STRONG_AUTH_SECURITY_EPOCH_STALE");
+      if (Number(state?.pendingFactorVersion ?? 0) !== factorVersion) throw new Error("STRONG_AUTH_FACTOR_STATE_STALE");
       const res = await confirmFn(state);
       if (!res.ok) return res;
+      if (currentSecurityEpoch(users.get(uid)) !== securityEpoch || currentFactorVersion(users.get(uid)) !== factorVersion || totpState.get(uid) !== state) throw new Error("STRONG_AUTH_SECURITY_EPOCH_STALE");
       if (grantParams) {
         consumeStrongAuthGrantInMemory(grantParams);
       }
       const next = {
         uid,
         enabled: true,
+        securityEpoch,
         activeEncrypted: state.pendingEncrypted,
         lastUsedStep: res.matchedStep,
         pendingEncrypted: null,
@@ -341,28 +487,39 @@ export function createMemorySecureIdBackendStore({
         updatedAtMs: nowMs
       };
       totpState.set(uid, next);
+      users.set(uid, { ...(users.get(uid) || { userId: uid }), securityFactorVersion: factorVersion + 1 });
       return { ok: true, state: next, matchedStep: res.matchedStep };
     },
-    async verifyTotpTransaction(uid, verifyFn, nowMs) {
+    async verifyTotpTransaction(uid, verifyFn, nowMs, grantSpec) {
+      const securityEpoch = currentSecurityEpoch(users.get(uid));
+      const grant = makeIssuedGrantRecord(uid, grantSpec?.grantId, grantSpec?.binding, nowMs, "SERVER_TOTP", securityEpoch);
       const state = totpState.get(uid) || null;
+      if (state) requireCurrentSecurityEpoch(state, users.get(uid));
       const res = await verifyFn(state);
       if (!res.ok) return res;
+      if (totpState.get(uid) !== state || currentSecurityEpoch(users.get(uid)) !== securityEpoch) return { ok: false, reason: "TOTP_CONCURRENT_RETRY", httpStatus: 409 };
+      if (strongAuthGrants.has(grant.grantId)) throw new Error("STRONG_AUTH_GRANT_EXISTS");
       const next = {
         ...state,
         lastUsedStep: res.matchedStep,
         updatedAtMs: nowMs
       };
       totpState.set(uid, next);
-      return { ok: true, state: next, matchedStep: res.matchedStep };
+      strongAuthGrants.set(grant.grantId, grant);
+      return { ok: true, state: next, matchedStep: res.matchedStep, grant };
     },
-    async disableTotpTransaction(uid, verifyFn) {
+    async disableTotpTransaction(uid, verifyFn, grantParams = null) {
       const state = totpState.get(uid) || null;
       if (!state?.enabled || !state?.activeEncrypted) {
         return { ok: true, alreadyDisabled: true };
       }
       const res = await verifyFn(state);
       if (!res.ok) return res;
+      if (totpState.get(uid) !== state) return { ok: false, reason: "TOTP_CONCURRENT_RETRY", httpStatus: 409 };
+      if (grantParams) consumeStrongAuthGrantInMemory(grantParams);
       totpState.delete(uid);
+      const profile = users.get(uid);
+      users.set(uid, { ...(profile || { userId: uid }), securityFactorVersion: currentFactorVersion(profile) + 1 });
       return { ok: true };
     },
 
@@ -370,23 +527,35 @@ export function createMemorySecureIdBackendStore({
     async getRecoveryState(uid) {
       return recoveryState.get(uid) || null;
     },
-    async saveRecoveryState(uid, state) {
-      recoveryState.set(uid, state);
+    async saveRecoveryState(uid, state, { expectedSecurityEpoch = null, expectedFactorVersion = null } = {}) {
+      const profile = users.get(uid);
+      const securityEpoch = currentSecurityEpoch(profile);
+      if (expectedSecurityEpoch !== null && Number(expectedSecurityEpoch) !== securityEpoch) throw new Error("STRONG_AUTH_SECURITY_EPOCH_STALE");
+      if (expectedFactorVersion !== null && Number(expectedFactorVersion) !== currentFactorVersion(profile)) throw new Error("STRONG_AUTH_FACTOR_STATE_STALE");
+      recoveryState.set(uid, { ...state, securityEpoch });
     },
-    async consumeMatchingRecoveryCode(uid, candidateVerifierFn, nowMs) {
+    async consumeMatchingRecoveryCode(uid, candidateVerifierFn, nowMs, grantSpec) {
+      const securityEpoch = currentSecurityEpoch(users.get(uid));
+      const grant = makeIssuedGrantRecord(uid, grantSpec?.grantId, grantSpec?.binding, nowMs, "RECOVERY_CODE", securityEpoch);
       const current = recoveryState.get(uid);
       if (!current || !Array.isArray(current.codes)) return { ok: false, reason: "NOT_CONFIGURED" };
+      requireCurrentSecurityEpoch(current, users.get(uid));
       for (let i = 0; i < current.codes.length; i++) {
         const entry = current.codes[i];
         if (entry.usedAtMs) continue;
         const matched = await candidateVerifierFn(entry);
         if (matched) {
+          // Verification is async: another operation may have replaced this
+          // state in the meantime, so never overwrite a stale snapshot.
+          if (recoveryState.get(uid) !== current || currentSecurityEpoch(users.get(uid)) !== securityEpoch) return { ok: false, reason: "INVALID_OR_USED_CODE" };
+          if (strongAuthGrants.has(grant.grantId)) throw new Error("STRONG_AUTH_GRANT_EXISTS");
           const updatedCodes = current.codes.map((c, idx) =>
             idx === i ? { ...c, usedAtMs: nowMs } : c
           );
           recoveryState.set(uid, { ...current, codes: updatedCodes });
+          strongAuthGrants.set(grant.grantId, grant);
           const remainingCount = updatedCodes.filter((c) => !c.usedAtMs).length;
-          return { ok: true, remainingCount };
+          return { ok: true, remainingCount, grant };
         }
       }
       return { ok: false, reason: "INVALID_OR_USED_CODE" };
@@ -400,6 +569,8 @@ export function createMemorySecureIdBackendStore({
       if (!current || !Array.isArray(current.codes)) {
         return { ok: false, reason: "RECOVERY_NOT_CONFIGURED", httpStatus: 400 };
       }
+      const securityEpoch = currentSecurityEpoch(users.get(uid));
+      requireCurrentSecurityEpoch(current, users.get(uid));
       const unusedIndices = [];
       for (let i = 0; i < current.codes.length; i++) {
         if (!current.codes[i].usedAtMs) unusedIndices.push(i);
@@ -431,10 +602,14 @@ export function createMemorySecureIdBackendStore({
         return { ok: false, reason: "DISTINCT_SECOND_RECOVERY_CODE_REQUIRED", httpStatus: 403 };
       }
 
+      if (recoveryState.get(uid) !== current || currentSecurityEpoch(users.get(uid)) !== securityEpoch) {
+        throw new Error("STRONG_AUTH_SECURITY_EPOCH_STALE");
+      }
+
       const updatedCodes = current.codes.map((c, idx) =>
         idx === primaryIdx || idx === secondaryIdx ? { ...c, usedAtMs: nowMs } : c
       );
-      recoveryState.set(uid, { ...current, codes: updatedCodes });
+      recoveryState.set(uid, { ...current, codes: updatedCodes, securityEpoch: securityEpoch + 1 });
 
       let revokedCredentialCount = 0;
       for (const [credId, cred] of credentials.entries()) {
@@ -456,6 +631,8 @@ export function createMemorySecureIdBackendStore({
       const prevUser = users.get(uid) || { userId: uid };
       users.set(uid, {
         ...prevUser,
+        securityEpoch: securityEpoch + 1,
+        securityFactorVersion: currentFactorVersion(prevUser) + 1,
         recoveryHoldUntilMs,
         lastRecoveryResetAtMs: nowMs
       });
@@ -531,6 +708,23 @@ export function createMemorySecureIdBackendStore({
     // Contracts lookup & authoritative approval / signing / completion transactions
     async getContract(contractId) {
       return contracts.get(contractId) || null;
+    },
+    async joinContractByInvite({ inviteCode, uid, nowMs, principal }) {
+      const invite = invites.get(inviteCode);
+      const contract = invite ? contracts.get(invite.contractId) : null;
+      const result = validateInviteForJoin(invite, contract, inviteCode, uid, principal);
+      if (result.alreadyMember) return result;
+      // No await occurs between validation and these writes, so racing callers
+      // cannot both validate the same in-memory invite.
+      contracts.set(result.contractId, {
+        ...contract, memberUids: [...contract.memberUids, uid],
+        status: "PENDING_APPROVALS", updatedAt: nowMs
+      });
+      invites.set(inviteCode, { ...invite, status: "CLOSED" });
+      return result;
+    },
+    getInviteForTest(inviteCode) {
+      return invites.get(inviteCode) || null;
     },
     async getSignatureDoc(contractId, sigDocId) {
       return signatures.get(`${contractId}/${sigDocId}`) || null;
@@ -992,6 +1186,9 @@ export function createMemorySecureIdBackendStore({
     },
     async saveAuthenticityProof(refCode, doc) {
       const prev = authenticity.get(refCode);
+      if (prev && (!prev.contractId || prev.contractId !== doc.contractId)) {
+        throw new Error("AUTHENTICITY_REFERENCE_CONFLICT");
+      }
       if (prev?.revoked && !doc.revoked) {
         throw new Error("AUTHENTICITY_CANNOT_UNREVOKE");
       }
@@ -1449,8 +1646,9 @@ export function createFirestoreRestStore({
     return String(s).replace(/[^A-Za-z0-9._-]/g, (ch) => `_u${ch.charCodeAt(0).toString(16)}_`);
   }
 
-  function buildValidatedGrantUpdate(grant, params) {
+  function buildValidatedGrantUpdate(grant, params, profile) {
     validateStrongAuthGrantConsumption(grant, params);
+    requireCurrentSecurityEpoch(grant, profile);
     const grantPath = `secureIdStrongAuthGrants/${encodeSegment(params.grantId)}`;
     const cleanGrant = { ...grant };
     delete cleanGrant.__docId;
@@ -1479,18 +1677,28 @@ export function createFirestoreRestStore({
   async function loadAndValidateGrantInTx(tx, params) {
     if (!params.grantId) throw new Error("STRONG_AUTH_GRANT_REQUIRED");
     const grantPath = `secureIdStrongAuthGrants/${encodeSegment(params.grantId)}`;
-    const grant = await getDoc(grantPath, tx);
-    return buildValidatedGrantUpdate(grant, params);
+    const profilePath = `users/${encodeSegment(params.uid)}`;
+    const docs = await getDocsBatch([grantPath, profilePath], tx);
+    return buildValidatedGrantUpdate(docs.get(grantPath), params, docs.get(profilePath));
   }
 
   return {
     isPersistent: true,
+
+    async getSecurityEpoch(uid) {
+      return currentSecurityEpoch(await getDoc(`users/${encodeSegment(uid)}`));
+    },
+    async getSecurityState(uid) {
+      const profile = await getDoc(`users/${encodeSegment(uid)}`);
+      return { securityEpoch: currentSecurityEpoch(profile), factorVersion: currentFactorVersion(profile) };
+    },
 
     async peekStrongAuthGrant(params) {
       if (!params.grantId) throw new Error("STRONG_AUTH_GRANT_REQUIRED");
       const grantPath = `secureIdStrongAuthGrants/${encodeSegment(params.grantId)}`;
       const grant = await getDoc(grantPath);
       validateStrongAuthGrantConsumption(grant, params);
+      requireCurrentSecurityEpoch(grant, await getDoc(`users/${encodeSegment(params.uid)}`));
       return grant;
     },
 
@@ -1515,6 +1723,7 @@ export function createFirestoreRestStore({
       boundSnapshotHash = null,
       boundSessionId = null,
       boundChallengeHash = null,
+      expectedSecurityEpoch = null,
       nowMs,
       ttlMs = 300_000
     }) {
@@ -1537,19 +1746,32 @@ export function createFirestoreRestStore({
         usedTargetId: null
       };
       return runInTransaction(async (tx) => {
-        const existing = await getDoc(docPath, tx);
+        const profilePath = `users/${encodeSegment(uid)}`;
+        const credPath = expectedSecurityEpoch !== null && authMethod === "WEBAUTHN_PASSKEY"
+          ? `secureIdWebAuthnCredentials/${encodeSegment(credentialId)}` : null;
+        const docs = await getDocsBatch([docPath, profilePath, credPath].filter(Boolean), tx);
+        const existing = docs.get(docPath);
         if (existing) throw new Error("STRONG_AUTH_GRANT_EXISTS");
+        const profile = docs.get(profilePath);
+        const securityEpoch = currentSecurityEpoch(profile);
+        if (expectedSecurityEpoch !== null && Number(expectedSecurityEpoch) !== securityEpoch) throw new Error("STRONG_AUTH_SECURITY_EPOCH_STALE");
+        if (credPath) {
+          const credential = docs.get(credPath);
+          if (!credential?.active || credential.uid !== uid) throw new Error("UNKNOWN_OR_REVOKED_CREDENTIAL");
+          requireCurrentSecurityEpoch(credential, profile);
+        }
+        const issuedRecord = { ...record, securityEpoch };
         return {
           writes: [
             {
               update: {
                 name: `${dbPath}/${docPath}`,
-                fields: toFirestoreFields(record)
+                fields: toFirestoreFields(issuedRecord)
               },
               currentDocument: { exists: false }
             }
           ],
-          result: record
+          result: issuedRecord
         };
       });
     },
@@ -1593,15 +1815,23 @@ export function createFirestoreRestStore({
           fieldFilter: { field: { fieldPath: "active" }, op: "EQUAL", value: { booleanValue: true } }
         });
       }
-      return runQuery({
+      const credentials = await runQuery({
         from: [{ collectionId: "secureIdWebAuthnCredentials" }],
         where: { compositeFilter: { op: "AND", filters } }
       });
+      const profile = await getDoc(`users/${encodeSegment(uid)}`);
+      return credentials.map((credential) => {
+        try { requireCurrentSecurityEpoch(credential, profile); return credential; }
+        catch { return { ...credential, active: false }; }
+      }).filter((credential) => includeRevoked || credential.active);
     },
     async getCredential(credentialId) {
-      return getDoc(`secureIdWebAuthnCredentials/${encodeSegment(credentialId)}`);
+      const credential = await getDoc(`secureIdWebAuthnCredentials/${encodeSegment(credentialId)}`);
+      if (!credential) return null;
+      try { requireCurrentSecurityEpoch(credential, await getDoc(`users/${encodeSegment(credential.uid)}`)); return credential; }
+      catch { return { ...credential, active: false }; }
     },
-    async saveCredential(record) {
+    async saveCredential(record, { expectedSecurityEpoch = null, expectedFactorVersion = null } = {}) {
       const docPath = `secureIdWebAuthnCredentials/${encodeSegment(record.credentialId)}`;
       const ownerCredPath = `users/${encodeSegment(record.uid)}/securityCredentials/${encodeSegment(record.credentialId)}`;
       const ownerMeta = {
@@ -1618,7 +1848,14 @@ export function createFirestoreRestStore({
         ...(record.revokedAtMs ? { revokedAtMs: Number(record.revokedAtMs) } : {})
       };
       return runInTransaction(async (tx) => {
-        const existing = await getDoc(docPath, tx);
+        const profilePath = `users/${encodeSegment(record.uid)}`;
+        const docs = await getDocsBatch([docPath, profilePath], tx);
+        const existing = docs.get(docPath);
+        const profile = docs.get(profilePath);
+        const securityEpoch = currentSecurityEpoch(profile);
+        const factorVersion = currentFactorVersion(profile);
+        if (expectedSecurityEpoch !== null && Number(expectedSecurityEpoch) !== securityEpoch) throw new Error("STRONG_AUTH_SECURITY_EPOCH_STALE");
+        if (expectedFactorVersion !== null && Number(expectedFactorVersion) !== factorVersion) throw new Error("STRONG_AUTH_FACTOR_STATE_STALE");
         if (existing && !constantTimeEqualStr(existing.uid, record.uid)) {
           throw new Error("CREDENTIAL_OWNERSHIP_CONFLICT");
         }
@@ -1627,14 +1864,18 @@ export function createFirestoreRestStore({
             {
               update: {
                 name: `${dbPath}/${docPath}`,
-                fields: toFirestoreFields(record)
+                fields: toFirestoreFields({ ...record, securityEpoch })
               }
             },
             {
               update: {
                 name: `${dbPath}/${ownerCredPath}`,
-                fields: toFirestoreFields(ownerMeta)
+                fields: toFirestoreFields({ ...ownerMeta, securityEpoch })
               }
+            },
+            {
+              update: { name: `${dbPath}/${profilePath}`, fields: toFirestoreFields({ securityFactorVersion: factorVersion + 1 }) },
+              updateMask: { fieldPaths: ["securityFactorVersion"] }
             }
           ],
           result: record
@@ -1649,6 +1890,7 @@ export function createFirestoreRestStore({
       return runInTransaction(async (tx) => {
         const existing = await getDoc(docPath, tx);
         if (!existing || !existing.active) throw new Error("UNKNOWN_OR_REVOKED_CREDENTIAL");
+        requireCurrentSecurityEpoch(existing, await getDoc(`users/${encodeSegment(existing.uid)}`, tx));
         if (uid !== null && !constantTimeEqualStr(existing.uid, uid)) {
           throw new Error("CREDENTIAL_OWNERSHIP_CONFLICT");
         }
@@ -1683,6 +1925,7 @@ export function createFirestoreRestStore({
         delete updated.__docId;
         const ownerMeta = {
           uid,
+          securityEpoch: Number(existing.securityEpoch ?? 0),
           label,
           mode: "FIDO2_RP_CONFIGURED",
           rpId: String(existing.rpId || ""),
@@ -1718,7 +1961,9 @@ export function createFirestoreRestStore({
       const docPath = `secureIdWebAuthnCredentials/${encodeSegment(credentialId)}`;
       const ownerCredPath = `users/${encodeSegment(uid)}/securityCredentials/${encodeSegment(credentialId)}`;
       return runInTransaction(async (tx) => {
-        const existing = await getDoc(docPath, tx);
+        const profilePath = `users/${encodeSegment(uid)}`;
+        const docs = await getDocsBatch([docPath, profilePath], tx);
+        const existing = docs.get(docPath);
         if (!existing || !constantTimeEqualStr(existing.uid, uid)) {
           return { writes: [], result: null };
         }
@@ -1731,6 +1976,7 @@ export function createFirestoreRestStore({
         delete updated.__docId;
         const ownerMeta = {
           uid,
+          securityEpoch: Number(existing.securityEpoch ?? 0),
           label: String(existing.label || "Passkey"),
           mode: "FIDO2_RP_CONFIGURED",
           rpId: String(existing.rpId || ""),
@@ -1756,7 +2002,11 @@ export function createFirestoreRestStore({
                 name: `${dbPath}/${ownerCredPath}`,
                 fields: toFirestoreFields(ownerMeta)
               }
-            }
+            },
+            ...(existing.active ? [{
+              update: { name: `${dbPath}/${profilePath}`, fields: toFirestoreFields({ securityFactorVersion: currentFactorVersion(docs.get(profilePath)) + 1 }) },
+              updateMask: { fieldPaths: ["securityFactorVersion"] }
+            }] : [])
           ],
           result: updated
         };
@@ -1764,10 +2014,24 @@ export function createFirestoreRestStore({
     },
 
     async getTotpState(uid) {
-      return getDoc(`secureIdServerTotp/${encodeSegment(uid)}`);
+      const state = await getDoc(`secureIdServerTotp/${encodeSegment(uid)}`);
+      if (!state) return null;
+      const profile = await getDoc(`users/${encodeSegment(uid)}`);
+      try { requireCurrentSecurityEpoch(state, profile); return state; }
+      catch { return null; }
     },
-    async saveTotpState(uid, state) {
-      return putDoc(`secureIdServerTotp/${encodeSegment(uid)}`, state);
+    async saveTotpState(uid, state, { expectedSecurityEpoch = null, expectedFactorVersion = null } = {}) {
+      const docPath = `secureIdServerTotp/${encodeSegment(uid)}`;
+      const profilePath = `users/${encodeSegment(uid)}`;
+      return runInTransaction(async (tx) => {
+        const profile = await getDoc(profilePath, tx);
+        const securityEpoch = currentSecurityEpoch(profile);
+        const factorVersion = currentFactorVersion(profile);
+        if (expectedSecurityEpoch !== null && Number(expectedSecurityEpoch) !== securityEpoch) throw new Error("STRONG_AUTH_SECURITY_EPOCH_STALE");
+        if (expectedFactorVersion !== null && Number(expectedFactorVersion) !== factorVersion) throw new Error("STRONG_AUTH_FACTOR_STATE_STALE");
+        const next = { ...state, pendingSecurityEpoch: securityEpoch, pendingFactorVersion: factorVersion };
+        return { writes: [{ update: { name: `${dbPath}/${docPath}`, fields: toFirestoreFields(next) } }], result: next };
+      });
     },
     async deleteTotpState(uid) {
       return deleteDoc(`secureIdServerTotp/${encodeSegment(uid)}`);
@@ -1776,7 +2040,14 @@ export function createFirestoreRestStore({
       const docPath = `secureIdServerTotp/${encodeSegment(uid)}`;
       const ownerRecPath = `users/${encodeSegment(uid)}/recoveryState/config`;
       return runInTransaction(async (tx) => {
-        const state = await getDoc(docPath, tx);
+        const profilePath = `users/${encodeSegment(uid)}`;
+        const docs = await getDocsBatch([docPath, profilePath], tx);
+        const state = docs.get(docPath);
+        const profile = docs.get(profilePath);
+        const securityEpoch = currentSecurityEpoch(profile);
+        const factorVersion = currentFactorVersion(profile);
+        if (Number(state?.pendingSecurityEpoch ?? 0) !== securityEpoch) throw new Error("STRONG_AUTH_SECURITY_EPOCH_STALE");
+        if (Number(state?.pendingFactorVersion ?? 0) !== factorVersion) throw new Error("STRONG_AUTH_FACTOR_STATE_STALE");
         const res = await confirmFn(state);
         if (!res.ok) return { writes: [], result: res };
         const extraWrites = [];
@@ -1787,6 +2058,7 @@ export function createFirestoreRestStore({
         const next = {
           uid,
           enabled: true,
+          securityEpoch,
           activeEncrypted: state.pendingEncrypted,
           lastUsedStep: res.matchedStep,
           pendingEncrypted: null,
@@ -1828,16 +2100,26 @@ export function createFirestoreRestStore({
                   "totpServerBacked"
                 ]
               }
+            },
+            {
+              update: { name: `${dbPath}/${profilePath}`, fields: toFirestoreFields({ securityFactorVersion: factorVersion + 1 }) },
+              updateMask: { fieldPaths: ["securityFactorVersion"] }
             }
           ],
           result: { ok: true, state: next, matchedStep: res.matchedStep }
         };
       });
     },
-    async verifyTotpTransaction(uid, verifyFn, nowMs) {
+    async verifyTotpTransaction(uid, verifyFn, nowMs, grantSpec) {
       const docPath = `secureIdServerTotp/${encodeSegment(uid)}`;
+      const grantPath = `secureIdStrongAuthGrants/${encodeSegment(grantSpec?.grantId)}`;
       return runInTransaction(async (tx) => {
-        const state = await getDoc(docPath, tx);
+        const profilePath = `users/${encodeSegment(uid)}`;
+        const docs = await getDocsBatch([docPath, profilePath], tx);
+        const state = docs.get(docPath);
+        const profile = docs.get(profilePath);
+        if (state) requireCurrentSecurityEpoch(state, profile);
+        const grant = makeIssuedGrantRecord(uid, grantSpec?.grantId, grantSpec?.binding, nowMs, "SERVER_TOTP", currentSecurityEpoch(profile));
         const res = await verifyFn(state);
         if (!res.ok) return { writes: [], result: res };
         const next = { ...state, lastUsedStep: res.matchedStep, updatedAtMs: nowMs };
@@ -1850,24 +2132,36 @@ export function createFirestoreRestStore({
                 fields: toFirestoreFields(next)
               },
               currentDocument: { exists: true }
+            },
+            {
+              update: { name: `${dbPath}/${grantPath}`, fields: toFirestoreFields(grant) },
+              currentDocument: { exists: false }
             }
           ],
-          result: { ok: true, state: next, matchedStep: res.matchedStep }
+          result: { ok: true, state: next, matchedStep: res.matchedStep, grant }
         };
-      });
+      }, { maxRetries: 5 });
     },
-    async disableTotpTransaction(uid, verifyFn) {
+    async disableTotpTransaction(uid, verifyFn, grantParams = null) {
       const docPath = `secureIdServerTotp/${encodeSegment(uid)}`;
       const ownerRecPath = `users/${encodeSegment(uid)}/recoveryState/config`;
       return runInTransaction(async (tx) => {
-        const state = await getDoc(docPath, tx);
+        const docs = await getDocsBatch([docPath, `users/${encodeSegment(uid)}`], tx);
+        const state = docs.get(docPath);
         if (!state?.enabled || !state?.activeEncrypted) {
           return { writes: [], result: { ok: true, alreadyDisabled: true } };
         }
+        requireCurrentSecurityEpoch(state, docs.get(`users/${encodeSegment(uid)}`));
         const res = await verifyFn(state);
         if (!res.ok) return { writes: [], result: res };
+        const extraWrites = [];
+        if (grantParams) {
+          const { grantWrite } = await loadAndValidateGrantInTx(tx, grantParams);
+          extraWrites.push(grantWrite);
+        }
         return {
           writes: [
+            ...extraWrites,
             { delete: `${dbPath}/${docPath}` },
             {
               update: {
@@ -1882,6 +2176,10 @@ export function createFirestoreRestStore({
               updateMask: {
                 fieldPaths: ["uid", "totpEnabled", "totpSecretFingerprint", "totpServerBacked"]
               }
+            },
+            {
+              update: { name: `${dbPath}/users/${encodeSegment(uid)}`, fields: toFirestoreFields({ securityFactorVersion: currentFactorVersion(docs.get(`users/${encodeSegment(uid)}`)) + 1 }) },
+              updateMask: { fieldPaths: ["securityFactorVersion"] }
             }
           ],
           result: { ok: true }
@@ -1892,8 +2190,10 @@ export function createFirestoreRestStore({
     async getRecoveryState(uid) {
       return getDoc(`secureIdServerRecovery/${encodeSegment(uid)}`);
     },
-    async saveRecoveryState(uid, state) {
-      await putDoc(`secureIdServerRecovery/${encodeSegment(uid)}`, state);
+    async saveRecoveryState(uid, state, { expectedSecurityEpoch = null, expectedFactorVersion = null } = {}) {
+      const recoveryPath = `secureIdServerRecovery/${encodeSegment(uid)}`;
+      const profilePath = `users/${encodeSegment(uid)}`;
+      const ownerRecPath = `users/${encodeSegment(uid)}/recoveryState/config`;
       const maskedEntries = (state.codes || []).map((c, idx) => ({
         codeId: `srv_${Number(state.generatedAtMs || 0)}_${idx + 1}`,
         salt: "server",
@@ -1901,22 +2201,34 @@ export function createFirestoreRestStore({
         used: Boolean(c.usedAtMs),
         ...(c.usedAtMs ? { usedAtMs: c.usedAtMs } : {})
       }));
-      await mergeDoc(`users/${encodeSegment(uid)}/recoveryState/config`, {
-        uid,
-        recoveryServerBacked: true,
-        recoveryCodeHashes: maskedEntries,
-        lastGeneratedAtMs: Number(state.generatedAtMs || 0)
+      return runInTransaction(async (tx) => {
+        const profile = await getDoc(profilePath, tx);
+        const securityEpoch = currentSecurityEpoch(profile);
+        if (expectedSecurityEpoch !== null && Number(expectedSecurityEpoch) !== securityEpoch) throw new Error("STRONG_AUTH_SECURITY_EPOCH_STALE");
+        if (expectedFactorVersion !== null && Number(expectedFactorVersion) !== currentFactorVersion(profile)) throw new Error("STRONG_AUTH_FACTOR_STATE_STALE");
+        const ownerPatch = { uid, recoveryServerBacked: true, recoveryCodeHashes: maskedEntries,
+          lastGeneratedAtMs: Number(state.generatedAtMs || 0) };
+        return { writes: [
+          { update: { name: `${dbPath}/${recoveryPath}`, fields: toFirestoreFields({ ...state, securityEpoch }) } },
+          { update: { name: `${dbPath}/${ownerRecPath}`, fields: toFirestoreFields(ownerPatch) },
+            updateMask: { fieldPaths: Object.keys(ownerPatch) } }
+        ], result: state };
       });
-      return state;
     },
-    async consumeMatchingRecoveryCode(uid, candidateVerifierFn, nowMs) {
+    async consumeMatchingRecoveryCode(uid, candidateVerifierFn, nowMs, grantSpec) {
       const docPath = `secureIdServerRecovery/${encodeSegment(uid)}`;
       const ownerRecPath = `users/${encodeSegment(uid)}/recoveryState/config`;
+      const grantPath = `secureIdStrongAuthGrants/${encodeSegment(grantSpec?.grantId)}`;
       return runInTransaction(async (tx) => {
-        const current = await getDoc(docPath, tx);
+        const profilePath = `users/${encodeSegment(uid)}`;
+        const docs = await getDocsBatch([docPath, profilePath], tx);
+        const current = docs.get(docPath);
         if (!current || !Array.isArray(current.codes)) {
           return { writes: [], result: { ok: false, reason: "NOT_CONFIGURED" } };
         }
+        const profile = docs.get(profilePath);
+        requireCurrentSecurityEpoch(current, profile);
+        const grant = makeIssuedGrantRecord(uid, grantSpec?.grantId, grantSpec?.binding, nowMs, "RECOVERY_CODE", currentSecurityEpoch(profile));
         for (let i = 0; i < current.codes.length; i++) {
           const entry = current.codes[i];
           if (entry.usedAtMs) continue;
@@ -1956,14 +2268,21 @@ export function createFirestoreRestStore({
                   updateMask: {
                     fieldPaths: ["uid", "recoveryServerBacked", "recoveryCodeHashes"]
                   }
+                },
+                {
+                  update: {
+                    name: `${dbPath}/${grantPath}`,
+                    fields: toFirestoreFields(grant)
+                  },
+                  currentDocument: { exists: false }
                 }
               ],
-              result: { ok: true, remainingCount }
+              result: { ok: true, remainingCount, grant }
             };
           }
         }
         return { writes: [], result: { ok: false, reason: "INVALID_OR_USED_CODE" } };
-      });
+      }, { maxRetries: 5 });
     },
 
     async executeRecoveryFactorResetTransaction(
@@ -1989,10 +2308,14 @@ export function createFirestoreRestStore({
       });
 
       return runInTransaction(async (tx) => {
-        const current = await getDoc(recPath, tx);
+        const docs = await getDocsBatch([recPath, userPath], tx);
+        const current = docs.get(recPath);
         if (!current || !Array.isArray(current.codes)) {
           return { writes: [], result: { ok: false, reason: "RECOVERY_NOT_CONFIGURED", httpStatus: 400 } };
         }
+        const profile = docs.get(userPath);
+        const securityEpoch = currentSecurityEpoch(profile);
+        requireCurrentSecurityEpoch(current, profile);
         const unusedIndices = [];
         for (let i = 0; i < current.codes.length; i++) {
           if (!current.codes[i].usedAtMs) unusedIndices.push(i);
@@ -2027,7 +2350,7 @@ export function createFirestoreRestStore({
         const updatedCodes = current.codes.map((c, idx) =>
           idx === primaryIdx || idx === secondaryIdx ? { ...c, usedAtMs: nowMs } : c
         );
-        const nextRecDoc = { ...current, codes: updatedCodes };
+        const nextRecDoc = { ...current, codes: updatedCodes, securityEpoch: securityEpoch + 1 };
         delete nextRecDoc.__docId;
 
         const maskedEntries = updatedCodes.map((c, idx) => ({
@@ -2105,6 +2428,7 @@ export function createFirestoreRestStore({
                 name: `${dbPath}/${ownerCredPath}`,
                 fields: toFirestoreFields({
                   uid,
+                  securityEpoch: Number(curCred.securityEpoch ?? 0),
                   label: String(curCred.label || "Passkey"),
                   mode: "FIDO2_RP_CONFIGURED",
                   rpId: String(curCred.rpId || ""),
@@ -2127,12 +2451,14 @@ export function createFirestoreRestStore({
           update: {
             name: `${dbPath}/${userPath}`,
             fields: toFirestoreFields({
+              securityEpoch: securityEpoch + 1,
+              securityFactorVersion: currentFactorVersion(profile) + 1,
               recoveryHoldUntilMs,
               lastRecoveryResetAtMs: nowMs
             })
           },
           updateMask: {
-            fieldPaths: ["recoveryHoldUntilMs", "lastRecoveryResetAtMs"]
+            fieldPaths: ["securityEpoch", "securityFactorVersion", "recoveryHoldUntilMs", "lastRecoveryResetAtMs"]
           }
         });
 
@@ -2200,7 +2526,7 @@ export function createFirestoreRestStore({
         { maxRetries: 2 }
       );
     },
-    async resetRateLimit(bucketKey) {
+    async resetRateLimit(bucketKey, { maxRetries = 8 } = {}) {
       const docPath = `secureIdRateLimits/${encodeSegment(bucketKey)}`;
       return runInTransaction(async (tx) => {
         const existing = await getDoc(docPath, tx);
@@ -2209,7 +2535,7 @@ export function createFirestoreRestStore({
           writes: [{ delete: `${dbPath}/${docPath}` }],
           result: true
         };
-      });
+      }, { maxRetries });
     },
 
     async getUserProfile(uid) {
@@ -2237,6 +2563,47 @@ export function createFirestoreRestStore({
 
     async getContract(contractId) {
       return getDoc(`contracts/${encodeSegment(contractId)}`);
+    },
+    async joinContractByInvite({ inviteCode, uid, nowMs, principal }) {
+      const invitePath = `invites/${encodeSegment(inviteCode)}`;
+      return runInTransaction(async (tx) => {
+        const invite = await getDoc(invitePath, tx);
+        // Validate the document id before using it as a REST path. Do not let
+        // arbitrary client-created invite fields address other collections.
+        if (!invite || typeof invite.contractId !== "string" ||
+            !/^[A-Za-z0-9_-]{1,128}$/.test(invite.contractId)) {
+          throw new Error("INVITE_INVALID_OR_UNAVAILABLE");
+        }
+        const contractPath = `contracts/${encodeSegment(invite.contractId)}`;
+        const contract = await getDoc(contractPath, tx);
+        const result = validateInviteForJoin(invite, contract, inviteCode, uid, principal);
+        if (result.alreadyMember) return { writes: [], result };
+        return {
+          writes: [
+            {
+              update: {
+                name: `${dbPath}/${contractPath}`,
+                fields: toFirestoreFields({
+                  memberUids: [...contract.memberUids, uid],
+                  status: "PENDING_APPROVALS",
+                  updatedAt: { __firestoreTimestampMs: nowMs }
+                })
+              },
+              updateMask: { fieldPaths: ["memberUids", "status", "updatedAt"] },
+              currentDocument: { exists: true }
+            },
+            {
+              update: {
+                name: `${dbPath}/${invitePath}`,
+                fields: toFirestoreFields({ status: "CLOSED" })
+              },
+              updateMask: { fieldPaths: ["status"] },
+              currentDocument: { exists: true }
+            }
+          ],
+          result
+        };
+      }, { maxRetries: 5 });
     },
     async countActiveContractApprovals(contractId, contract, authoritativeHash) {
       if (!contract || !Array.isArray(contract.memberUids)) return 0;
@@ -2786,7 +3153,7 @@ export function createFirestoreRestStore({
               challengeHash,
               allowedMethods: validators.allowedMethods || null,
               nowMs
-            });
+            }, consumerProfile);
             extraWrites.push(grantWrite);
           }
           const updated = {
@@ -2821,6 +3188,9 @@ export function createFirestoreRestStore({
       const docPath = `agreementAuthenticity/${encodeSegment(refCode)}`;
       return runInTransaction(async (tx) => {
         const prev = await getDoc(docPath, tx);
+        if (prev && (!prev.contractId || prev.contractId !== doc.contractId)) {
+          throw new Error("AUTHENTICITY_REFERENCE_CONFLICT");
+        }
         if (prev?.revoked && !doc.revoked) {
           throw new Error("AUTHENTICITY_CANNOT_UNREVOKE");
         }

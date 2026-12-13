@@ -111,8 +111,14 @@ data class PasskeyCredentialRecord(
     val active: Boolean = true,
     val createdAtMs: Long = 0L,
     val lastUsedAtMs: Long = 0L,
-    val revokedAtMs: Long? = null
-)
+    val revokedAtMs: Long? = null,
+    // Missing historical metadata is epoch zero. A reset increments the
+    // server-owned profile epoch, invalidating credentials from older epochs.
+    val securityEpoch: Long = 0L
+) {
+    fun effectiveForSecurityEpoch(currentEpoch: Long?): PasskeyCredentialRecord =
+        copy(active = active && currentEpoch != null && securityEpoch == currentEpoch)
+}
 
 data class SecuritySession(
     val sessionId: String = "",
@@ -277,9 +283,9 @@ data class AgreementAuthenticityProof(
     fun buildVerifyUrl(rpBaseUrl: String = ""): String {
         val cleanBase = rpBaseUrl.trim().trimEnd('/')
         return if (cleanBase.startsWith("https://")) {
-            "$cleanBase/verify?ref=$refCode&h=${snapshotHash.take(12)}"
+            "$cleanBase/verify?ref=$refCode&h=${snapshotHash}"
         } else {
-            "etafaqna://verify?ref=$refCode&h=${snapshotHash.take(12)}"
+            "etafaqna://verify?ref=$refCode&h=${snapshotHash}"
         }
     }
 
@@ -289,6 +295,8 @@ data class AgreementAuthenticityProof(
 
 enum class AuthenticityVerdict(val labelAr: String) {
     RECORD_VERIFIED("سجل موثق وصالح"),
+    DOCUMENT_UNVERIFIED("لا يمكن التحقق من أصالة ملف PDF؛ بصمته غير موثقة"),
+    PARTIAL_SNAPSHOT_MATCH("مطابقة جزئية فقط للرابط القديم ولا تثبت تطابق العقد"),
     DOCUMENT_MATCH("الملف مطابق تمامًا للسجل الموثق ✓"),
     DOCUMENT_MISMATCH_TAMPERED("تحذير: الملف غير مطابق للسجل الموثق (تم تعديله أو ملف مختلف)!"),
     AGREEMENT_SUPERSEDED("هذا الإصدار قديم — يوجد إصدار أحدث في السجل"),

@@ -356,7 +356,7 @@ class AgreementIntegrityApprovalTest {
     }
 
     @Test
-    fun `authenticity evaluator produces all 7 distinct verification verdicts accurately`() {
+    fun `authenticity evaluator does not treat client PDF hashes as proof`() {
         val snap = "a".repeat(64)
         val pdfHash = "b".repeat(64)
         val otherPdfHash = "c".repeat(64)
@@ -385,12 +385,24 @@ class AgreementIntegrityApprovalTest {
             AgreementIntegrityEngine.evaluateAuthenticity(proof, proof.refCode).verdict
         )
         assertEquals(
-            com.egycloud.secureid.model.AuthenticityVerdict.DOCUMENT_MATCH,
+            com.egycloud.secureid.model.AuthenticityVerdict.DOCUMENT_UNVERIFIED,
             AgreementIntegrityEngine.evaluateAuthenticity(proof, proof.refCode, selectedDocumentSha256 = pdfHash).verdict
         )
         assertEquals(
-            com.egycloud.secureid.model.AuthenticityVerdict.DOCUMENT_MISMATCH_TAMPERED,
+            com.egycloud.secureid.model.AuthenticityVerdict.DOCUMENT_UNVERIFIED,
             AgreementIntegrityEngine.evaluateAuthenticity(proof, proof.refCode, selectedDocumentSha256 = otherPdfHash).verdict
+        )
+        assertEquals(
+            com.egycloud.secureid.model.AuthenticityVerdict.PARTIAL_SNAPSHOT_MATCH,
+            AgreementIntegrityEngine.evaluateAuthenticity(proof, proof.refCode, presentedSnapshotHash = snap.take(12)).verdict
+        )
+        assertEquals(
+            com.egycloud.secureid.model.AuthenticityVerdict.AGREEMENT_SUPERSEDED,
+            AgreementIntegrityEngine.evaluateAuthenticity(proof, proof.refCode, presentedSnapshotHash = snap.take(12) + "b".repeat(52)).verdict
+        )
+        assertEquals(
+            com.egycloud.secureid.model.AuthenticityVerdict.RECORD_VERIFIED,
+            AgreementIntegrityEngine.evaluateAuthenticity(proof, proof.refCode, presentedSnapshotHash = snap).verdict
         )
         assertEquals(
             com.egycloud.secureid.model.AuthenticityVerdict.AGREEMENT_SUPERSEDED,

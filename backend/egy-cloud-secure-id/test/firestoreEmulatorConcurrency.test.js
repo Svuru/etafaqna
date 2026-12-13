@@ -354,6 +354,162 @@ beforeEach(async () => {
   await clearEmulatorDatabase();
 });
 
+const JOIN_CODE = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+async function seedInviteJoinFixture({ code = JOIN_CODE, inviteCreator = "alice_em_1", contractCode = JOIN_CODE, inviteStatus = "OPEN", contractContact = "", inviteContact = "", inviteChannel = "LINK" } = {}) {
+  await seedEmulatorDoc("contracts/join_contract_1", {
+    creatorId: { stringValue: "alice_em_1" },
+    inviteCode: { stringValue: contractCode },
+    memberUids: { arrayValue: { values: [{ stringValue: "alice_em_1" }] } },
+    status: { stringValue: "DRAFT" },
+    invitedPartyContact: { stringValue: contractContact },
+    title: { stringValue: "Keep unchanged" }
+  });
+  await seedEmulatorDoc(`invites/${code}`, {
+    contractId: { stringValue: "join_contract_1" },
+    creatorId: { stringValue: inviteCreator },
+    inviteChannel: { stringValue: inviteChannel },
+    invitedContact: { stringValue: inviteContact },
+    status: { stringValue: inviteStatus }
+  });
+}
+
+function makeInviteJoinRequest(uid, inviteCode = JOIN_CODE) {
+  return new Request("https://auth.etafaqna.app/v1/contracts/join", {
+    method: "POST",
+    headers: { Authorization: `Bearer uid:${uid}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ inviteCode })
+  });
+}
+
+test("Real Firestore Emulator: security epoch invalidates a passkey registered after the reset query", async () => {
+  await seedEmulatorDoc("users/epoch_alice", {
+    userId: { stringValue: "epoch_alice" }, securityEpoch: { integerValue: "0" }
+  });
+  await seedEmulatorDoc("secureIdServerRecovery/epoch_alice", {
+    uid: { stringValue: "epoch_alice" }, securityEpoch: { integerValue: "0" },
+    generatedAtMs: { integerValue: "1000" }, codes: { arrayValue: { values: [
+      { mapValue: { fields: { tag: { stringValue: "first" }, usedAtMs: { nullValue: null } } } },
+      { mapValue: { fields: { tag: { stringValue: "second" }, usedAtMs: { nullValue: null } } } }
+    ] } }
+  });
+  let insertedBetweenQueryAndReset = false;
+  let store;
+  const fetchImpl = async (url, init) => {
+    const res = await fetch(url, init);
+    if (String(url).endsWith(":runQuery") && !insertedBetweenQueryAndReset) {
+      const snapshot = await res.json();
+      insertedBetweenQueryAndReset = true;
+      await store.saveCredential({ credentialId: "race-passkey", uid: "epoch_alice", label: "Race",
+        rpId: "staging.example", active: true, createdAtMs: 1100, lastUsedAtMs: 1100 },
+        { expectedSecurityEpoch: 0 });
+      return Response.json(snapshot);
+    }
+    return res;
+  };
+  store = createFirestoreRestStore({ projectId: PROJECT_ID, databaseId: "(default)",
+    apiOrigin: EMULATOR_ORIGIN, useEmulatorNoAuth: true, fetchImpl });
+  const oldGrant = await store.createStrongAuthGrant({ grantId: "pre-reset-grant", uid: "epoch_alice",
+    authMethod: "SERVER_TOTP", nowMs: 1000 });
+  const reset = await store.executeRecoveryFactorResetTransaction("epoch_alice", {
+    verifyPrimaryFn: async (item) => item.tag === "first",
+    verifySecondaryFn: async (item) => item.tag === "second", nowMs: 2000
+  });
+  assert.equal(insertedBetweenQueryAndReset, true);
+  assert.equal(reset.ok, true);
+  assert.equal(await store.getSecurityEpoch("epoch_alice"), 1);
+  assert.equal((await store.getCredential("race-passkey")).active, false);
+  assert.equal((await store.listUserCredentials("epoch_alice", false)).length, 0);
+  await assert.rejects(() => store.peekStrongAuthGrant({ grantId: oldGrant.grantId, uid: "epoch_alice",
+    action: "TEST", nowMs: 2001 }), /SECURITY_EPOCH_STALE/);
+  await assert.rejects(() => store.saveCredential({ credentialId: "late-passkey", uid: "epoch_alice", label: "Late",
+    rpId: "staging.example", active: true, createdAtMs: 2100, lastUsedAtMs: 2100 },
+    { expectedSecurityEpoch: 0 }), /SECURITY_EPOCH_STALE/);
+  await assert.rejects(() => store.createStrongAuthGrant({ grantId: "late-grant", uid: "epoch_alice",
+    authMethod: "WEBAUTHN_PASSKEY", credentialId: "race-passkey", expectedSecurityEpoch: 0, nowMs: 2100 }),
+    /SECURITY_EPOCH_STALE/);
+});
+
+async function readEmulatorDoc(relPath) {
+  const res = await fetch(`${EMULATOR_ORIGIN}/v1/projects/${PROJECT_ID}/databases/(default)/documents/${relPath}`, {
+    headers: { Authorization: "Bearer owner" }
+  });
+  assert.equal(res.status, 200);
+  return res.json();
+}
+
+test("Real Firestore Emulator: invite join updates membership and closes invitation atomically", async () => {
+  await seedInviteJoinFixture();
+  const { handler, store } = makeHarness();
+  const res = await handler(makeInviteJoinRequest("bob_em_2"), makeEnv());
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { contractId: "join_contract_1", alreadyMember: false });
+  const storedContract = await store.getContract("join_contract_1");
+  assert.deepEqual(storedContract.memberUids, ["alice_em_1", "bob_em_2"]);
+  assert.equal(storedContract.status, "PENDING_APPROVALS");
+  assert.equal(storedContract.title, "Keep unchanged");
+  const invite = await readEmulatorDoc(`invites/${JOIN_CODE}`);
+  assert.equal(invite.fields.status.stringValue, "CLOSED");
+  const replay = await handler(makeInviteJoinRequest("bob_em_2"), makeEnv());
+  assert.equal(replay.status, 200);
+  assert.equal((await replay.json()).alreadyMember, true);
+  assert.equal((await handler(makeInviteJoinRequest("carol_em_3"), makeEnv())).status, 404);
+});
+
+test("Real Firestore Emulator: forged creator and wrong invite code cannot grant membership", async () => {
+  await seedInviteJoinFixture({ inviteCreator: "mallory_em_1" });
+  const { handler, store } = makeHarness();
+  const forged = await handler(makeInviteJoinRequest("mallory_em_1"), makeEnv());
+  assert.equal(forged.status, 404);
+  assert.deepEqual((await store.getContract("join_contract_1")).memberUids, ["alice_em_1"]);
+  await seedInviteJoinFixture({ contractCode: "23456789ABCDEFGHJKLMNPQR" });
+  const wrongCode = await handler(makeInviteJoinRequest("bob_em_2"), makeEnv());
+  assert.equal(wrongCode.status, 404);
+  assert.deepEqual((await store.getContract("join_contract_1")).memberUids, ["alice_em_1"]);
+  assert.equal((await readEmulatorDoc(`invites/${JOIN_CODE}`)).fields.status.stringValue, "OPEN");
+});
+
+test("Real Firestore Emulator: parent recipient prevents invite downgrade and wrong recipient", async () => {
+  await seedInviteJoinFixture({ contractContact: "person@example.com" });
+  const { store } = makeHarness();
+  await assert.rejects(() => store.joinContractByInvite({ inviteCode: JOIN_CODE, uid: "bob_em_2", nowMs: Date.now(), principal: {} }), /INVITE_INVALID_OR_UNAVAILABLE/);
+  assert.deepEqual((await store.getContract("join_contract_1")).memberUids, ["alice_em_1"]);
+  assert.equal((await readEmulatorDoc(`invites/${JOIN_CODE}`)).fields.status.stringValue, "OPEN");
+
+  await seedInviteJoinFixture({ contractContact: "person@example.com", inviteContact: "other@example.com", inviteChannel: "EMAIL" });
+  await assert.rejects(() => store.joinContractByInvite({ inviteCode: JOIN_CODE, uid: "bob_em_2", nowMs: Date.now(), principal: { email: "other@example.com", emailVerified: true } }), /INVITE_INVALID_OR_UNAVAILABLE/);
+  assert.deepEqual((await store.getContract("join_contract_1")).memberUids, ["alice_em_1"]);
+
+  await seedInviteJoinFixture({ contractContact: "PERSON@example.com", inviteContact: "person@example.com", inviteChannel: "EMAIL" });
+  assert.deepEqual(await store.joinContractByInvite({ inviteCode: JOIN_CODE, uid: "bob_em_2", nowMs: Date.now(), principal: { email: "person@example.com", emailVerified: true } }), { contractId: "join_contract_1", alreadyMember: false });
+  assert.equal((await readEmulatorDoc(`invites/${JOIN_CODE}`)).fields.status.stringValue, "CLOSED");
+});
+
+test("Real Firestore Emulator: concurrent invite join has at most one new member", async () => {
+  await seedInviteJoinFixture();
+  const { handler, store } = makeHarness();
+  const responses = await Promise.all([
+    handler(makeInviteJoinRequest("bob_em_2"), makeEnv()),
+    handler(makeInviteJoinRequest("carol_em_3"), makeEnv())
+  ]);
+  const wins = responses.filter((res) => res.status === 200);
+  assert.ok(wins.length <= 1, `more than one winner; statuses: ${responses.map((r) => r.status)}`);
+  assert.ok(responses.every((res) => [200, 404, 409].includes(res.status)));
+  let contract = await store.getContract("join_contract_1");
+  if (wins.length === 0) {
+    // Both attempts may exhaust retries during real contention. They must not
+    // partially consume the invite, and a fresh retry can claim it afterward.
+    assert.deepEqual(contract.memberUids, ["alice_em_1"]);
+    assert.equal((await readEmulatorDoc(`invites/${JOIN_CODE}`)).fields.status.stringValue, "OPEN");
+    const retry = await handler(makeInviteJoinRequest("bob_em_2"), makeEnv());
+    assert.equal(retry.status, 200);
+    contract = await store.getContract("join_contract_1");
+  }
+  assert.equal(contract.memberUids.length, 2);
+  assert.equal(contract.memberUids.filter((uid) => ["bob_em_2", "carol_em_3"].includes(uid)).length, 1);
+  assert.equal((await readEmulatorDoc(`invites/${JOIN_CODE}`)).fields.status.stringValue, "CLOSED");
+});
+
 async function readEmulatorGrantDoc(grantId) {
   const safeId = String(grantId).replace(/[^A-Za-z0-9._-]/g, (ch) => `_u${ch.charCodeAt(0).toString(16)}_`);
   const res = await fetch(
@@ -784,7 +940,7 @@ test("Real Firestore Emulator: 25 parallel same-step TOTP verifications allow at
 });
 
 test("Real Firestore Emulator: 30 parallel strongAuthGrantId replay attempts + 25 parallel recovery consume attempts enforce single-use atomicity", async () => {
-  const { handler, setUid, getNow, setNow } = makeHarness({ fixedNowMs: 1_700_000_000_000 });
+  const { store, handler, setUid, getNow, setNow } = makeHarness({ fixedNowMs: 1_700_000_000_000 });
   const env = makeEnv();
   const mintTotpGrant = createTotpGrantMinter({ handler, setUid, getNow, setNow, env });
 
@@ -867,20 +1023,40 @@ test("Real Firestore Emulator: 30 parallel strongAuthGrantId replay attempts + 2
   );
   const recStatuses = recoveryRace.map((r) => (r.status === "fulfilled" ? r.value.status : -1));
   const recWinners = recStatuses.filter((s) => s === 200).length;
-  const firstErrBody =
-    recWinners === 1
-      ? ""
-      : await Promise.all(
-          recoveryRace
-            .filter((r) => r.status === "fulfilled" && r.value.status !== 200)
-            .slice(0, 3)
-            .map((r) => r.value.text())
-        );
-  assert.equal(
-    recWinners,
-    1,
-    `Expected strictly 1 recovery code consume winner, got ${recWinners}: ${JSON.stringify(recStatuses)} errs=${JSON.stringify(firstErrBody)}`
-  );
+  assert.ok(recWinners <= 1, `Recovery code consumed more than once: ${JSON.stringify(recStatuses)}`);
+  assert.ok(recStatuses.every((s) => [200, 403, 409, 429].includes(s)),
+    `Unexpected recovery status: ${JSON.stringify(recStatuses)}`);
+  let state = await store.getRecoveryState("bob_em_2");
+  assert.equal(Boolean(state.codes[3].usedAtMs), recWinners === 1,
+    "A zero-winner burst must not silently consume the recovery code");
+  if (recWinners === 1) {
+    const winner = recoveryRace.find((r) => r.status === "fulfilled" && r.value.status === 200);
+    const winnerBody = await winner.value.json();
+    assert.ok(winnerBody.strongAuthGrantId);
+    assert.ok(await store.peekStrongAuthGrant({
+      grantId: winnerBody.strongAuthGrantId, uid: "bob_em_2", action: "RECOVERY", nowMs: getNow()
+    }));
+  } else {
+    // The local emulator can abort every transaction under a lock storm. Do not
+    // bypass the rate limit: allow its ordinary 15-minute window to expire in
+    // simulated time, then verify the exact same recovery code still works.
+    setNow(getNow() + 15 * 60_000 + 1);
+    const retry = await handler(
+      new Request("https://auth.etafaqna.app/v1/recovery/consume", {
+        method: "POST",
+        headers: { Authorization: "Bearer tok", "Content-Type": "application/json" },
+        body: JSON.stringify({ code: codes[3] })
+      }), env
+    );
+    assert.equal(retry.status, 200, "unused code must remain usable after the normal cooldown");
+    const retryBody = await retry.json();
+    assert.ok(retryBody.strongAuthGrantId);
+    state = await store.getRecoveryState("bob_em_2");
+    assert.ok(state.codes[3].usedAtMs);
+    assert.ok(await store.peekStrongAuthGrant({
+      grantId: retryBody.strongAuthGrantId, uid: "bob_em_2", action: "RECOVERY", nowMs: getNow()
+    }));
+  }
 });
 
 test("Real Firestore Emulator: concurrent sign + complete + WebAuthn revoke/usage race preserves integrity invariants", async () => {
@@ -1664,3 +1840,18 @@ test("Real Firestore Emulator: commit 409 ABORTED terminates the transaction ser
   assert.equal(commitRetry.status, 200);
 });
 
+
+
+test("Real Firestore Emulator: concurrent cross-contract authenticity reference claims preserve one owner", async () => {
+  const { store } = makeHarness();
+  const ref = "EC-LEGACY-RACE";
+  const attempts = await Promise.allSettled([
+    store.saveAuthenticityProof(ref, { refCode: ref, contractId: "owner-a", status: "SIGNED" }),
+    store.saveAuthenticityProof(ref, { refCode: ref, contractId: "owner-b", status: "SIGNED" })
+  ]);
+  assert.equal(attempts.filter(r => r.status === "fulfilled").length, 1);
+  assert.equal(attempts.filter(r => r.status === "rejected" && r.reason.message === "AUTHENTICITY_REFERENCE_CONFLICT").length, 1);
+  const owner = (await store.getAuthenticityProof(ref)).contractId;
+  await store.saveAuthenticityProof(ref, { refCode: ref, contractId: owner, status: "COMPLETED" });
+  assert.equal((await store.getAuthenticityProof(ref)).status, "COMPLETED");
+});

@@ -156,6 +156,7 @@ data class UserProfile(
     // Egy Cloud Secure ID state
     val totpEnabled: Boolean = false,
     val passkeyCount: Long = 0L,
+    val securityEpoch: Long = 0L,
     val privacyConsentAccepted: Boolean = false,
     val privacyConsentVersion: String? = null,
     val privacyConsentAcceptedAtMs: Long? = null,
@@ -262,7 +263,8 @@ enum class SpaceActivityEventType(
     SPACE_VIEWED("معاينة المساحة", "VIEWS"),
     CONTRACT_CREATED("إنشاء عقد جديد", "CONTRACTS"),
     PARTY_JOINED("انضمام طرف للمساحة", "CONTRACTS"),
-    SIGNATURE_ADDED("توقيع رقمي موثق", "SIGNATURES"),
+    // Historical space activity was client-written and cannot prove a signature.
+    SIGNATURE_ADDED("توقيع مبلّغ سابقًا (غير موثق)", "SIGNATURES"),
     DOCUMENT_UPLOADED("رفع مستند / مسح ضوئي", "DOCUMENTS"),
     DOCUMENT_VIEWED("عرض مستند", "VIEWS"),
     DOCUMENT_ANNOTATED("إضافة ملاحظة / تظليل / ختم", "DOCUMENTS"),

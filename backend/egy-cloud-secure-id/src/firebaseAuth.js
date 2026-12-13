@@ -103,6 +103,8 @@ export async function verifyFirebaseIdToken(
   return {
     uid: payload.sub,
     email: payload.email || "",
+    emailVerified: payload.email_verified === true,
+    phoneNumber: typeof payload.phone_number === "string" ? payload.phone_number : "",
     name: payload.name || "",
     authTimeSec: payload.auth_time || 0
   };

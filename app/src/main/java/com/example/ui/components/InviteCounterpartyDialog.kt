@@ -135,7 +135,7 @@ fun InviteCounterpartyDialog(
                             color = InkPrimary
                         )
                         Text(
-                            text = "أدخل البريد الإلكتروني أو الهاتف لإرسال تنبيه ورابط انضمام آمن عبر Google",
+                            text = "حدد البريد أو رقم الهاتف المدعو؛ لا تكفي حيازة الرابط وحدها للانضمام.",
                             fontFamily = TajawalFontFamily,
                             fontSize = 11.sp,
                             color = InkMuted,
@@ -231,9 +231,9 @@ fun InviteCounterpartyDialog(
                         )
                         Text(
                             text = when (channel) {
-                                "EMAIL" -> "سيظهر إشعار دعوة فوري عند دخوله بحساب Google ($normalizedContact)"
-                                "PHONE" -> "يمكنك مشاركة رابط الانضمام الآمن أو رمز QR الحضور مع ($normalizedContact) دون أي تكلفة رسائل"
-                                else -> "يمكنك مشاركة رابط الانضمام الآمن أو رمز QR مع أي طرف مباشرة"
+                                "EMAIL" -> "يلزم أن يسجّل الطرف المدعو الدخول بالبريد الموثق المطابق ($normalizedContact)."
+                                "PHONE" -> "يلزم توثيق الرقم ($normalizedContact) في حساب Firebase للمدعو. التحقق من الهاتف غير متاح حاليًا داخل التطبيق."
+                                else -> "حدد بريدًا أو رقم هاتف دوليًا للمدعو؛ الرابط وحده لا يكفي."
                             },
                             fontFamily = TajawalFontFamily,
                             fontSize = 11.sp,
@@ -254,8 +254,8 @@ fun InviteCounterpartyDialog(
 
                 Button(
                     onClick = {
-                        if (invitedContact.isBlank()) {
-                            validationError = "أدخل بريدًا إلكترونيًا أو رقم هاتف لتسجيل الدعوة."
+                        if (!AgreementFormatters.isValidTargetedInviteContact(invitedContact)) {
+                            validationError = "أدخل بريدًا صحيحًا أو رقم هاتف دوليًا يبدأ بـ + ورمز الدولة."
                             return@Button
                         }
                         onSaveAndPrepareInvite(invitedName, invitedContact)

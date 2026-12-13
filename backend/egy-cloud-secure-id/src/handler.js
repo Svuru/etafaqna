@@ -61,6 +61,11 @@ function json(data, status = 200) {
   });
 }
 
+function suppliedTargetMismatch(body, expectedTarget) {
+  return body?.targetId !== undefined && body?.targetId !== null &&
+    (typeof body.targetId !== "string" || body.targetId.trim() !== expectedTarget);
+}
+
 function escapeHtml(raw) {
   return String(raw ?? "")
     .replace(/&/g, "&amp;")
@@ -83,9 +88,11 @@ function renderVerifyHtmlPage({ refCode, doc, presentedHash, presentedVersion })
   }
 
   const revoked = Boolean(doc.revoked) || doc.status === "CANCELLED" || doc.status === "REVOKED";
+  const storedHash = String(doc.snapshotHash || "").toLowerCase();
+  const partialHash = /^[a-f0-9]{12}$/.test(presentedHash || "") && storedHash.length === 64 && constantTimeEqualStr(storedHash.slice(0, 12), presentedHash);
   const superseded =
     (presentedVersion && Number(doc.version) > Number(presentedVersion)) ||
-    (presentedHash && !constantTimeEqualStr(String(doc.snapshotHash || "").toLowerCase(), presentedHash));
+    (presentedHash && !partialHash && !constantTimeEqualStr(storedHash, presentedHash));
 
   let badgeText = "سجل موثق وصالح";
   let badgeBg = "#dcfce7";
@@ -96,6 +103,10 @@ function renderVerifyHtmlPage({ refCode, doc, presentedHash, presentedVersion })
     badgeColor = "#991b1b";
   } else if (superseded) {
     badgeText = "إصدار قديم (توجد نسخة أحدث)";
+    badgeBg = "#fef3c7";
+    badgeColor = "#92400e";
+  } else if (partialHash) {
+    badgeText = "مطابقة جزئية فقط للرابط القديم؛ لا تثبت تطابق العقد";
     badgeBg = "#fef3c7";
     badgeColor = "#92400e";
   }
@@ -117,8 +128,8 @@ function renderVerifyHtmlPage({ refCode, doc, presentedHash, presentedVersion })
 <div class="row"><strong>الحالة:</strong> ${escapeHtml(doc.status)} (v${escapeHtml(doc.version)})</div>
 <div class="row"><strong>عدد التوقيعات:</strong> ${escapeHtml(doc.signatureCount)} | <strong>الموافقات:</strong> ${escapeHtml(doc.approvalCount)}</div>
 <div class="row"><strong>البصمة الرقمية (SHA-256):</strong><div class="mono">${escapeHtml(doc.snapshotHash)}</div></div>
-<div class="row"><strong>نسخ PDF الموثقة المسجلة:</strong> ${escapeHtml(pdfCount)}</div>
-<p style="font-size:12px;color:#64748b;margin-top:16px">سجل تحقق عام خالٍ من البيانات الشخصية (Zero-PII) — لمطابقة ملف PDF بعينه استخدم شاشة "التحقق من وثيقة" داخل تطبيق اتفقنا.</p>
+<div class="row"><strong>بصمات PDF المبلّغ عنها (غير موثقة):</strong> ${escapeHtml(pdfCount)}</div>
+<p style="font-size:12px;color:#64748b;margin-top:16px">بصمات PDF مبلّغ عنها من الجهاز ولا تثبت صحة الملف.</p>
 </div></body></html>`;
 }
 
@@ -351,6 +362,22 @@ export function createSecureIdHandler({
       return json(buildAssetLinksJson(pkg, fp));
     }
 
+    // The Android App Link opens the app when verified. If it is opened in a
+    // browser instead, show generic instructions without reflecting the bearer
+    // code or revealing any contract information.
+    if (method === "GET" && path === "/join") {
+      return new Response('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>دعوة اتفاقنا</title></head><body><main><h1>دعوة اتفاقنا</h1><p>افتح رابط الدعوة على جهاز مثبت عليه تطبيق اتفاقنا، ثم سجّل الدخول بالحساب الموجّه إليه الدعوة.</p><p>لا تشارك رابط الدعوة أو رمزها مع الآخرين.</p></main></body></html>', {
+        status: 200,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Referrer-Policy": "no-referrer",
+          "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+          "X-Content-Type-Options": "nosniff"
+        }
+      });
+    }
+
     // Zero-cost browser verification endpoint for QR links embedded in PDFs
     if (method === "GET" && path === "/verify") {
       const refCode = String(url.searchParams.get("ref") || "").trim().toUpperCase();
@@ -403,10 +430,13 @@ export function createSecureIdHandler({
         : null;
 
       const revoked = Boolean(doc.revoked) || doc.status === "CANCELLED" || doc.status === "REVOKED";
+      const storedHash = String(doc.snapshotHash || "").toLowerCase();
+      const partialHash = /^[a-f0-9]{12}$/.test(presentedSnapshotHash || "") && storedHash.length === 64 &&
+        constantTimeEqualStr(storedHash.slice(0, 12), presentedSnapshotHash);
       const superseded =
         (presentedVersion !== null && Number(doc.version) > presentedVersion) ||
-        (presentedSnapshotHash !== null &&
-          !constantTimeEqualStr(String(doc.snapshotHash || "").toLowerCase(), presentedSnapshotHash));
+        (presentedSnapshotHash !== null && !partialHash &&
+          !constantTimeEqualStr(storedHash, presentedSnapshotHash));
 
       const knownPdfHashes = new Set();
       if (doc.exportedPdfSha256) knownPdfHashes.add(String(doc.exportedPdfSha256).trim().toLowerCase());
@@ -417,35 +447,20 @@ export function createSecureIdHandler({
         }
       }
 
-      let documentMatches = null;
-      if (documentSha256) {
-        if (knownPdfHashes.size > 0) {
-          let matchedAnyPdf = false;
-          for (const expected of knownPdfHashes) {
-            if (constantTimeEqualStr(expected, documentSha256)) {
-              matchedAnyPdf = true;
-            }
-          }
-          documentMatches =
-            matchedAnyPdf ||
-            constantTimeEqualStr(String(doc.snapshotHash || "").toLowerCase(), documentSha256);
-        } else {
-          documentMatches = constantTimeEqualStr(
-            String(doc.snapshotHash || "").toLowerCase(),
-            documentSha256
-          );
-        }
-      }
-
+      // A member can submit a PDF hash at publish time: neither a match nor a
+      // mismatch proves what bytes the server signed or generated.
+      const reportedPdfHashMatch = documentSha256
+        ? [...knownPdfHashes].some(expected => constantTimeEqualStr(expected, documentSha256))
+        : null;
+      const documentMatches = null;
       let verdict = "RECORD_VERIFIED";
       if (revoked) {
         verdict = "AGREEMENT_REVOKED";
-      } else if (documentMatches === false) {
-        verdict = "DOCUMENT_MISMATCH_TAMPERED";
       } else if (superseded) {
         verdict = "AGREEMENT_SUPERSEDED";
-      } else if (documentMatches === true) {
-        verdict = "DOCUMENT_MATCH";
+      } else if (documentSha256 || partialHash) {
+        // Existing Android clients understand this fail-closed verdict.
+        verdict = "UNAVAILABLE_OFFLINE";
       }
 
       return json({
@@ -454,8 +469,12 @@ export function createSecureIdHandler({
         agreementTitle: doc.agreementTitle,
         contractType: doc.contractType,
         snapshotHash: doc.snapshotHash,
-        exportedPdfSha256: doc.exportedPdfSha256 || null,
-        exportedPdfCount: knownPdfHashes.size,
+        exportedPdfSha256: null,
+        exportedPdfCount: 0,
+        clientReportedPdfCount: knownPdfHashes.size,
+        reportedPdfHashMatch,
+        pdfHashTrustSource: "CLIENT_REPORTED_UNVERIFIED",
+        partialSnapshotHashMatch: partialHash,
         version: doc.version,
         status: doc.status,
         signatureCount: doc.signatureCount,
@@ -491,8 +510,10 @@ export function createSecureIdHandler({
         agreementTitle: doc.agreementTitle,
         contractType: doc.contractType,
         snapshotHash: doc.snapshotHash,
-        exportedPdfSha256: doc.exportedPdfSha256 || null,
-        exportedPdfCount: knownPdfCount,
+        exportedPdfSha256: null,
+        exportedPdfCount: 0,
+        clientReportedPdfCount: knownPdfCount,
+        pdfHashTrustSource: "CLIENT_REPORTED_UNVERIFIED",
         version: doc.version,
         status: doc.status,
         signatureCount: doc.signatureCount,
@@ -532,19 +553,68 @@ export function createSecureIdHandler({
         return true;
       });
 
+    // Contract membership may only be granted after the Worker has verified
+    // possession of an invite and checked its binding to the parent contract.
+    if (method === "POST" && path === "/v1/contracts/join") {
+      const nowMs = nowProvider();
+      const limit = await store.checkAndIncrementRateLimit(
+        `invite_join:${caller.uid}`, 12, 10 * 60_000, nowMs
+      );
+      if (!limit.allowed) {
+        return json({ error: "RATE_LIMITED", retryAfterMs: Math.max(0, limit.resetAtMs - nowMs) }, 429);
+      }
+      // Cloudflare sets this header at its edge. Hash it with a server-only
+      // secret instead of storing a raw address. On local emulators the header
+      // may be absent, in which case the authenticated-user limit still applies.
+      const clientIp = (request.headers.get("CF-Connecting-IP") || "").trim();
+      if (clientIp) {
+        const pepper = env.RECOVERY_PEPPER || env.TOTP_ENCRYPTION_KEY;
+        if (!pepper) return json({ error: "SERVICE_MISCONFIGURED" }, 503);
+        const ipDigest = await sha256Hex(`invite-ip|${pepper}|${clientIp}`);
+        const ipLimit = await store.checkAndIncrementRateLimit(
+          `invite_join_ip:${ipDigest}`, 60, 10 * 60_000, nowMs
+        );
+        if (!ipLimit.allowed) {
+          return json({ error: "RATE_LIMITED", retryAfterMs: Math.max(0, ipLimit.resetAtMs - nowMs) }, 429);
+        }
+      }
+      const body = await parseJsonBody(request);
+      const code = typeof body?.inviteCode === "string"
+        ? body.inviteCode.trim().toUpperCase().replace(/ /g, "")
+        : "";
+      // Newly generated 24-character codes carry 120 random bits. Legacy short
+      // invites are deliberately rejected rather than being brute-forceable.
+      if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{24}$/.test(code)) {
+        return json({ error: "INVITE_INVALID_OR_UNAVAILABLE" }, 404);
+      }
+      try {
+        const joined = await store.joinContractByInvite({ inviteCode: code, uid: caller.uid, nowMs,
+          principal: { email: caller.email, emailVerified: caller.emailVerified, phoneNumber: caller.phoneNumber } });
+        return json(joined);
+      } catch (err) {
+        if (err?.message === "INVITE_INVALID_OR_UNAVAILABLE") {
+          return json({ error: "INVITE_INVALID_OR_UNAVAILABLE" }, 404);
+        }
+        if (shouldRethrowGatewayError(err)) throw err;
+        throw err;
+      }
+    }
+
     // ---------------------------------------------------------------------
     // WebAuthn / FIDO2 Passkey Endpoints (@simplewebauthn/server)
     // ---------------------------------------------------------------------
 
     if (method === "POST" && path === "/v1/webauthn/register/options") {
       const body = await parseJsonBody(request);
+      if (suppliedTargetMismatch(body, "passkey_enroll")) return json({ error: "STRONG_AUTH_GRANT_SCOPE_MISMATCH" }, 403);
+      const { securityEpoch, factorVersion } = await store.getSecurityState(caller.uid);
       if (await hasActiveStrongFactor(store, caller.uid)) {
         try {
           await store.peekStrongAuthGrant({
             grantId: extractStrongAuthGrantId(body, request),
             uid: caller.uid,
             action: "CREDENTIAL_MANAGE",
-            targetId: body?.targetId ? String(body.targetId).trim().slice(0, 160) : "passkey_enroll",
+            targetId: "passkey_enroll",
             sessionId: extractSessionId(body, request),
             allowedMethods: CONTRACT_STRONG_AUTH_METHODS,
             nowMs: nowProvider()
@@ -569,6 +639,8 @@ export function createSecureIdHandler({
       });
       await store.saveWebAuthnChallenge(options.challenge, {
         uid: caller.uid,
+        securityEpoch,
+        factorVersion,
         type: "webauthn.create",
         expiresAtMs: nowProvider() + 120_000
       });
@@ -577,6 +649,7 @@ export function createSecureIdHandler({
 
     if (method === "POST" && path === "/v1/webauthn/register/verify") {
       const body = await parseJsonBody(request);
+      if (suppliedTargetMismatch(body, "passkey_enroll")) return json({ error: "STRONG_AUTH_GRANT_SCOPE_MISMATCH" }, 403);
       const cred = body?.credential;
       if (!cred?.id || !cred?.response?.clientDataJSON || !cred?.response?.attestationObject) {
         return json({ error: "INVALID_CREDENTIAL_PAYLOAD_MISSING_ATTESTATION" }, 400);
@@ -588,7 +661,7 @@ export function createSecureIdHandler({
             grantId: extractStrongAuthGrantId(body, request),
             uid: caller.uid,
             action: "CREDENTIAL_MANAGE",
-            targetId: body?.targetId ? String(body.targetId).trim().slice(0, 160) : "passkey_enroll",
+            targetId: "passkey_enroll",
             sessionId: extractSessionId(body, request),
             allowedMethods: CONTRACT_STRONG_AUTH_METHODS,
             nowMs: nowProvider()
@@ -656,7 +729,8 @@ export function createSecureIdHandler({
         createdAtMs: now,
         lastUsedAtMs: now
       };
-      await store.saveCredential(record);
+      await store.saveCredential(record, { expectedSecurityEpoch: saved.securityEpoch ?? 0,
+        expectedFactorVersion: saved.factorVersion ?? 0 });
       return json({
         credentialId: record.credentialId,
         uid: record.uid,
@@ -710,6 +784,7 @@ export function createSecureIdHandler({
     if (method === "DELETE" && path.startsWith("/v1/webauthn/credentials/")) {
       const credId = decodeURIComponent(path.replace("/v1/webauthn/credentials/", ""));
       const body = await parseJsonBody(request);
+      if (suppliedTargetMismatch(body, credId)) return json({ error: "STRONG_AUTH_GRANT_SCOPE_MISMATCH" }, 403);
       if (await hasActiveStrongFactor(store, caller.uid)) {
         try {
           await store.consumeStrongAuthGrant({
@@ -732,6 +807,7 @@ export function createSecureIdHandler({
     }
 
     if (method === "POST" && path === "/v1/webauthn/auth/options") {
+      const securityEpoch = await store.getSecurityEpoch(caller.uid);
       const challengeBytes = crypto.getRandomValues(new Uint8Array(32));
       const existing = await store.listUserCredentials(caller.uid, false);
       const options = await buildAuthenticationOptions({
@@ -741,6 +817,7 @@ export function createSecureIdHandler({
       });
       await store.saveWebAuthnChallenge(options.challenge, {
         uid: caller.uid,
+        securityEpoch,
         type: "webauthn.get",
         expiresAtMs: nowProvider() + 120_000
       });
@@ -836,6 +913,7 @@ export function createSecureIdHandler({
         uid: caller.uid,
         authMethod: "WEBAUTHN_PASSKEY",
         credentialId: storedCred.credentialId,
+        expectedSecurityEpoch: saved.securityEpoch ?? 0,
         boundAction: binding.boundAction,
         boundTargetId: binding.boundTargetId,
         boundContractVersion: binding.boundContractVersion,
@@ -863,13 +941,15 @@ export function createSecureIdHandler({
 
     if (method === "POST" && path === "/v1/totp/setup") {
       const body = await parseJsonBody(request);
+      if (suppliedTargetMismatch(body, "totp_setup")) return json({ error: "STRONG_AUTH_GRANT_SCOPE_MISMATCH" }, 403);
+      const { securityEpoch, factorVersion } = await store.getSecurityState(caller.uid);
       if (await hasActiveStrongFactor(store, caller.uid)) {
         try {
           await store.peekStrongAuthGrant({
             grantId: extractStrongAuthGrantId(body, request),
             uid: caller.uid,
             action: "CREDENTIAL_MANAGE",
-            targetId: body?.targetId ? String(body.targetId).trim().slice(0, 160) : "totp_setup",
+            targetId: "totp_setup",
             sessionId: extractSessionId(body, request),
             allowedMethods: CONTRACT_STRONG_AUTH_METHODS,
             nowMs: nowProvider()
@@ -903,7 +983,7 @@ export function createSecureIdHandler({
         pendingEncrypted: encrypted,
         pendingExpiresAtMs: now + 600_000,
         updatedAtMs: now
-      });
+      }, { expectedSecurityEpoch: securityEpoch, expectedFactorVersion: factorVersion });
 
       const otpauthUri =
         `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(accountLabel)}` +
@@ -937,6 +1017,7 @@ export function createSecureIdHandler({
       }
 
       const body = await parseJsonBody(request);
+      if (suppliedTargetMismatch(body, "totp_setup")) return json({ error: "STRONG_AUTH_GRANT_SCOPE_MISMATCH" }, 403);
       const code = String(body?.code || "");
       const now = nowProvider();
       const requireGrant = await hasActiveStrongFactor(store, caller.uid);
@@ -945,7 +1026,7 @@ export function createSecureIdHandler({
             grantId: extractStrongAuthGrantId(body, request),
             uid: caller.uid,
             action: "CREDENTIAL_MANAGE",
-            targetId: body?.targetId ? String(body.targetId).trim().slice(0, 160) : "totp_setup",
+            targetId: "totp_setup",
             sessionId: extractSessionId(body, request),
             allowedMethods: CONTRACT_STRONG_AUTH_METHODS,
             nowMs: now
@@ -1002,7 +1083,7 @@ export function createSecureIdHandler({
         return json({ error: txResult.reason }, txResult.httpStatus || 403);
       }
 
-      await store.resetRateLimit(`totp:${caller.uid}`);
+      try { await store.resetRateLimit(`totp:${caller.uid}`, { maxRetries: 2 }); } catch { /* window expires */ }
       return json({ enabled: true, configuredAtMs: now, assuranceLevel: "SERVER_AES_GCM_TOTP" });
     }
 
@@ -1031,6 +1112,7 @@ export function createSecureIdHandler({
       }
       const code = String(body?.code || "");
       const now = nowProvider();
+      const grantId = randomChallengeBase64Url(24);
       const txResult = await store.verifyTotpTransaction(
         caller.uid,
         async (state) => {
@@ -1054,27 +1136,15 @@ export function createSecureIdHandler({
           }
           return { ok: true, matchedStep: check.matchedStep };
         },
-        now
+        now,
+        { grantId, binding }
       );
       if (!txResult.ok) {
         return json({ error: txResult.reason }, txResult.httpStatus || 403);
       }
 
-      const grantId = randomChallengeBase64Url(24);
-      const grant = await store.createStrongAuthGrant({
-        grantId,
-        uid: caller.uid,
-        authMethod: "SERVER_TOTP",
-        boundAction: binding.boundAction,
-        boundTargetId: binding.boundTargetId,
-        boundContractVersion: binding.boundContractVersion,
-        boundSnapshotHash: binding.boundSnapshotHash,
-        boundSessionId: binding.boundSessionId,
-        boundChallengeHash: binding.boundChallengeHash,
-        nowMs: now,
-        ttlMs: 300_000
-      });
-      await store.resetRateLimit(`totp:${caller.uid}`);
+      const grant = txResult.grant;
+      try { await store.resetRateLimit(`totp:${caller.uid}`, { maxRetries: 2 }); } catch { /* window expires */ }
       return json({
         verified: true,
         verifiedAtMs: now,
@@ -1095,28 +1165,30 @@ export function createSecureIdHandler({
       }
 
       const body = await parseJsonBody(request);
+      if (suppliedTargetMismatch(body, "totp_disable")) return json({ error: "STRONG_AUTH_GRANT_SCOPE_MISMATCH" }, 403);
       const code = String(body?.code || "").trim();
       const grantId = extractStrongAuthGrantId(body, request);
       const now = nowProvider();
 
       if (!code && grantId) {
+        const grantParams = {
+          grantId,
+          uid: caller.uid,
+          action: "CREDENTIAL_MANAGE",
+          targetId: "totp_disable",
+          sessionId: extractSessionId(body, request),
+          allowedMethods: ["WEBAUTHN_PASSKEY"],
+          nowMs: now
+        };
+        let txResult;
         try {
-          await store.consumeStrongAuthGrant({
-            grantId,
-            uid: caller.uid,
-            action: "CREDENTIAL_MANAGE",
-            targetId: body?.targetId ? String(body.targetId).trim().slice(0, 160) : "totp_disable",
-            sessionId: extractSessionId(body, request),
-            allowedMethods: ["WEBAUTHN_PASSKEY"],
-            nowMs: now
-          });
+          txResult = await store.disableTotpTransaction(caller.uid, async () => ({ ok: true }), grantParams);
         } catch (err) {
           if (shouldRethrowGatewayError(err)) throw err;
           return json({ error: err.message }, isStrongAuthError(err.message) ? 403 : 400);
         }
-        const txResult = await store.disableTotpTransaction(caller.uid, async () => ({ ok: true }));
         if (!txResult.ok) {
-          return json({ error: txResult.reason || "TOTP_VERIFICATION_REQUIRED_TO_DISABLE" }, 403);
+          return json({ error: txResult.reason || "TOTP_VERIFICATION_REQUIRED_TO_DISABLE" }, txResult.httpStatus || 403);
         }
         return json({ disabled: true, disabledVia: "WEBAUTHN_PASSKEY" });
       }
@@ -1151,13 +1223,15 @@ export function createSecureIdHandler({
 
     if (method === "POST" && path === "/v1/recovery/generate") {
       const body = await parseJsonBody(request);
+      if (suppliedTargetMismatch(body, "recovery_generate")) return json({ error: "STRONG_AUTH_GRANT_SCOPE_MISMATCH" }, 403);
+      const { securityEpoch, factorVersion } = await store.getSecurityState(caller.uid);
       if (await hasActiveStrongFactor(store, caller.uid)) {
         try {
           await store.consumeStrongAuthGrant({
             grantId: extractStrongAuthGrantId(body, request),
             uid: caller.uid,
             action: "CREDENTIAL_MANAGE",
-            targetId: body?.targetId ? String(body.targetId).trim().slice(0, 160) : "recovery_generate",
+            targetId: "recovery_generate",
             sessionId: extractSessionId(body, request),
             allowedMethods: CONTRACT_STRONG_AUTH_METHODS,
             nowMs: nowProvider()
@@ -1187,7 +1261,7 @@ export function createSecureIdHandler({
         scheme: "hmac_sha256_pepper_v1",
         codes: hashedEntries,
         generatedAtMs: now
-      });
+      }, { expectedSecurityEpoch: securityEpoch, expectedFactorVersion: factorVersion });
       return json({
         codes,
         count: codes.length,
@@ -1233,29 +1307,28 @@ export function createSecureIdHandler({
       }
 
       const now = nowProvider();
+      // Mint the ID before entering the transaction. Consuming the code and
+      // creating its grant must commit together, or neither may take effect.
+      const grantId = randomChallengeBase64Url(24);
       const outcome = await store.consumeMatchingRecoveryCode(
         caller.uid,
         async (entry) => verifyRecoveryCodeEntry(candidate, entry, pepperKey),
-        now
+        now,
+        { grantId, binding }
       );
       if (!outcome.ok) {
         return json({ error: outcome.reason }, 403);
       }
-      const grantId = randomChallengeBase64Url(24);
-      const grant = await store.createStrongAuthGrant({
-        grantId,
-        uid: caller.uid,
-        authMethod: "RECOVERY_CODE",
-        boundAction: binding.boundAction,
-        boundTargetId: binding.boundTargetId,
-        boundContractVersion: binding.boundContractVersion,
-        boundSnapshotHash: binding.boundSnapshotHash,
-        boundSessionId: binding.boundSessionId,
-        boundChallengeHash: binding.boundChallengeHash,
-        nowMs: now,
-        ttlMs: 300_000
-      });
-      await store.resetRateLimit(`recovery:${caller.uid}`);
+      const grant = outcome.grant;
+      // A failure in cleanup must not conceal a successful, atomic consume.
+      // Limit cleanup retries so the full request stays under Workers Free's
+      // subrequest cap even when both preceding transactions contend.
+      try {
+        await store.resetRateLimit(`recovery:${caller.uid}`, { maxRetries: 2 });
+      } catch {
+        // The rate-limit window expires naturally; the code and grant already
+        // committed and must be returned to the user.
+      }
       return json({
         consumed: true,
         remainingCount: outcome.remainingCount,
@@ -1307,7 +1380,7 @@ export function createSecureIdHandler({
         return json({ error: resetOutcome.reason }, resetOutcome.httpStatus || 403);
       }
 
-      await store.resetRateLimit(`recovery_reset:${caller.uid}`);
+      try { await store.resetRateLimit(`recovery_reset:${caller.uid}`, { maxRetries: 2 }); } catch { /* window expires */ }
       return json({
         reset: true,
         revokedCredentialCount: resetOutcome.revokedCredentialCount,
@@ -1864,6 +1937,14 @@ export function createSecureIdHandler({
         return json({ error: "CONTRACT_SNAPSHOT_HASH_MISSING" }, 409);
       }
 
+      // Existing contracts retain their historical reference. New references
+      // are derived by the server, preventing reservation of another code.
+      const expectedRefCode = String(contract.authenticityRefCode ||
+        await generateAuthenticityRefCode(contractId, authoritativeHash)).trim().toUpperCase();
+      if (!constantTimeEqualStr(refCode, expectedRefCode)) {
+        return json({ error: "AUTHENTICITY_REFERENCE_CONFLICT" }, 409);
+      }
+
       const approvalCount = await store.countActiveContractApprovals(
         contractId,
         contract,
@@ -1887,7 +1968,7 @@ export function createSecureIdHandler({
       };
       try {
         const saved = await store.saveAuthenticityProof(refCode, proof);
-        return json({ published: true, ...saved });
+        return json({ published: true, ...saved, exportedPdfSha256: null, exportedPdfSha256History: [], pdfHashTrustSource: "CLIENT_REPORTED_UNVERIFIED" });
       } catch (err) {
         if (shouldRethrowGatewayError(err)) throw err;
         return json({ error: err.message }, 409);

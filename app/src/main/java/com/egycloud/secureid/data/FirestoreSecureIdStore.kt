@@ -105,7 +105,8 @@ class FirestoreSecureIdStore(
                         active = doc.getBoolean("active") ?: true,
                         createdAtMs = doc.getLong("createdAtMs") ?: 0L,
                         lastUsedAtMs = doc.getLong("lastUsedAtMs") ?: 0L,
-                        revokedAtMs = doc.getLong("revokedAtMs")
+                        revokedAtMs = doc.getLong("revokedAtMs"),
+                        securityEpoch = doc.getLong("securityEpoch") ?: 0L
                     )
                 }
                 trySend(items)

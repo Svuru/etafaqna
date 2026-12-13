@@ -26,6 +26,10 @@ service cloud.firestore {
       return code is string && code.size() >= 6 && code.size() <= 24 && code.matches('^[A-Z0-9\\-]+$');
     }
 
+    function isStrongNewInviteCode(code) {
+      return code is string && code.size() == 24 && code.matches('^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]+$');
+    }
+
     function isValidContractType(t) {
       return t in ['GENERAL', 'PROMISSORY_NOTE', 'LOAN', 'RENTAL', 'BORROW', 'SALE', 'WORK', 'GROUP'];
     }
@@ -254,7 +258,7 @@ service cloud.firestore {
              data.memberUids[0] is string && data.memberUids[1] is string &&
              data.eventType in [
                'SPACE_CREATED', 'SPACE_VIEWED', 'CONTRACT_CREATED', 'PARTY_JOINED',
-               'SIGNATURE_ADDED', 'DOCUMENT_UPLOADED', 'DOCUMENT_VIEWED',
+               'DOCUMENT_UPLOADED', 'DOCUMENT_VIEWED',
                'DOCUMENT_ANNOTATED', 'DOCUMENT_DELETED', 'PAYMENT_MEMO_ADDED',
                'PAYMENT_MEMO_PAID', 'REMINDER_SENT'
              ] &&
@@ -466,7 +470,10 @@ service cloud.firestore {
                          'updatedAt'
                        ]);
 
-      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      // Security state, including the recovery hold, resides in this profile.
+      // Client deletion would erase that state. Account deletion must be handled
+      // by a server-authorized workflow that preserves security invariants.
+      allow delete: if false;
 
       match /securityCredentials/{credId} {
         allow get, list: if isSignedIn() && request.auth.uid == userId;
@@ -595,14 +602,24 @@ service cloud.firestore {
 
     // 2. Bilateral Shared Spaces (uniquely identified by sorted user UIDs, holding contracts, documents & payment memos)
     match /spaces/{spaceId} {
-      allow get, list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
+      // Clients need to discover a missing canonical space before creating it.
+      // Existing spaces remain readable only by their members.
+      allow get: if isSignedIn() &&
+                    (!exists(/databases/$(database)/documents/spaces/$(spaceId)) ||
+                     request.auth.uid in resource.data.memberUids);
+      allow list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
 
       allow create: if isSignedIn() &&
                        isValidId(spaceId) &&
                        request.auth.uid in incoming().memberUids &&
                        isCanonicalSpaceId(spaceId, incoming().memberUids) &&
-                       incoming().keys().hasAll(['memberUids', 'title', 'partyNames', 'partyEmails', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['memberUids', 'title', 'partyNames', 'partyEmails', 'lastContractTitle', 'documentCount', 'paymentMemoCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasAll(['sourceContractId', 'memberUids', 'title', 'partyNames', 'partyEmails', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['sourceContractId', 'memberUids', 'title', 'partyNames', 'partyEmails', 'lastContractTitle', 'documentCount', 'paymentMemoCount', 'createdAt', 'updatedAt']) &&
+                       isValidId(incoming().sourceContractId) &&
+                       exists(/databases/$(database)/documents/contracts/$(incoming().sourceContractId)) &&
+                       get(/databases/$(database)/documents/contracts/$(incoming().sourceContractId)).data.memberUids is list &&
+                       get(/databases/$(database)/documents/contracts/$(incoming().sourceContractId)).data.memberUids.size() == 2 &&
+                       get(/databases/$(database)/documents/contracts/$(incoming().sourceContractId)).data.memberUids.hasAll(incoming().memberUids) &&
                        isValidSpace(incoming());
 
       allow update: if isSignedIn() &&
@@ -746,20 +763,25 @@ service cloud.firestore {
 
     // 3. Secret Invite Lookup (get by exact code; list scoped only to creator or matching email/phone recipient)
     match /invites/{inviteCode} {
-      allow get: if isSignedIn() && isValidInviteCode(inviteCode);
+      // Redeeming an invite is Worker-only; do not expose bearer codes to a
+      // client-side lookup oracle.
+      allow get: if isSignedIn() && isValidInviteCode(inviteCode) &&
+                    resource.data.creatorId == request.auth.uid;
       allow list: if isSignedIn() && (
         resource.data.creatorId == request.auth.uid ||
-        (request.auth.token.email != null && resource.data.invitedContact == request.auth.token.email) ||
+        (request.auth.token.email != null && request.auth.token.email_verified == true && resource.data.invitedContact == request.auth.token.email) ||
         (request.auth.token.phone_number != null && resource.data.invitedContact == request.auth.token.phone_number)
       );
 
       allow create: if isSignedIn() &&
-                       isValidInviteCode(inviteCode) &&
+                       isStrongNewInviteCode(inviteCode) &&
                        incoming().creatorId == request.auth.uid &&
                        incoming().keys().hasAll(['contractId', 'creatorId', 'creatorName', 'contractTitle', 'contractType', 'status', 'createdAt']) &&
                        incoming().keys().hasOnly(['contractId', 'creatorId', 'creatorName', 'contractTitle', 'contractType', 'invitedName', 'invitedContact', 'inviteChannel', 'shareLink', 'status', 'createdAt']) &&
                        isValidInvite(incoming()) &&
-                       exists(/databases/$(database)/documents/contracts/$(incoming().contractId));
+                       exists(/databases/$(database)/documents/contracts/$(incoming().contractId)) &&
+                       get(/databases/$(database)/documents/contracts/$(incoming().contractId)).data.creatorId == request.auth.uid &&
+                       get(/databases/$(database)/documents/contracts/$(incoming().contractId)).data.inviteCode == inviteCode;
 
       allow update: if isSignedIn() &&
                        isValidInviteCode(inviteCode) &&
@@ -779,6 +801,7 @@ service cloud.firestore {
 
       allow create: if isSignedIn() &&
                        isValidId(contractId) &&
+                       isStrongNewInviteCode(incoming().inviteCode) &&
                        incoming().creatorId == request.auth.uid &&
                        request.auth.uid in incoming().memberUids &&
                        (
@@ -819,6 +842,22 @@ service cloud.firestore {
             // Authoritative signature count and SIGNED/COMPLETED lifecycle transitions are Worker-only.
             // Actions 1, 1b, 2, 3, 6: Match action predicates first, then validate full contract schema once
             (
+              // Check attachment-only revisions before broader edit predicates.
+              // A large attachmentHashes list makes repeated diff evaluation
+              // expensive enough to exceed Firestore's expression limit.
+              (
+                diffKeys.hasOnly(['attachmentCount', 'attachmentHashes', 'snapshotHash', 'version', 'authenticityRefCode', 'signatureCount', 'updatedAt']) &&
+                request.auth.uid in ext.memberUids &&
+                ext.status in ['DRAFT', 'PENDING_APPROVALS'] &&
+                inc.status == ext.status &&
+                (!diffKeys.hasAny(['attachmentCount', 'attachmentHashes']) || ext.signatureCount == 0) &&
+                (!('version' in ext) || !('version' in inc) || inc.version >= ext.version) &&
+                (
+                  (inc.snapshotHash == ext.snapshotHash && inc.signatureCount == ext.signatureCount &&
+                   !diffKeys.hasAny(['attachmentCount', 'attachmentHashes', 'version'])) ||
+                  (inc.snapshotHash != ext.snapshotHash && inc.version == (('version' in ext) ? ext.version + 1 : 2) && inc.signatureCount == 0)
+                )
+              ) ||
               // Action 1: Creator edits pre-completion terms (DRAFT or PENDING_APPROVALS), advancing version & snapshotHash and resetting signatureCount to 0 (historical signatures stay intact in subcollection)
               (
                 diffKeys.hasOnly(['invitedPartyName', 'invitedPartyContact', 'requirePhoneVerification', 'requireFreshApproval', 'contractType', 'title', 'terms', 'amount', 'currency', 'dueDate', 'status', 'snapshotHash', 'version', 'authenticityRefCode', 'signatureCount', 'category', 'tags', 'updatedAt']) &&
@@ -837,30 +876,8 @@ service cloud.firestore {
                 ext.memberUids.size() < 2 &&
                 ext.status in ['DRAFT', 'PENDING_APPROVALS']
               ) ||
-              // Action 2: Invited counterparty joins via contractId from secret invite lookup (and optionally links spaceId)
-              (
-                diffKeys.hasOnly(['memberUids', 'status', 'spaceId', 'updatedAt']) &&
-                !(request.auth.uid in ext.memberUids) &&
-                ext.status in ['DRAFT', 'PENDING_APPROVALS'] &&
-                request.auth.uid in inc.memberUids &&
-                inc.memberUids.hasAll(ext.memberUids) &&
-                inc.memberUids.size() == ext.memberUids.size() + 1 &&
-                inc.status == 'PENDING_APPROVALS' &&
-                inc.snapshotHash == ext.snapshotHash &&
-                inc.signatureCount == ext.signatureCount
-              ) ||
-              // Action 3: Any member updates attachments/hashes/version while unlocked (resets signatureCount to 0 when snapshotHash advances version)
-              (
-                diffKeys.hasOnly(['attachmentCount', 'attachmentHashes', 'snapshotHash', 'version', 'authenticityRefCode', 'signatureCount', 'updatedAt']) &&
-                request.auth.uid in ext.memberUids &&
-                ext.status in ['DRAFT', 'PENDING_APPROVALS'] &&
-                inc.status == ext.status &&
-                (!('version' in ext) || !('version' in inc) || inc.version >= ext.version) &&
-                (
-                  (inc.snapshotHash == ext.snapshotHash && inc.signatureCount == ext.signatureCount) ||
-                  (inc.snapshotHash != ext.snapshotHash && inc.version == (('version' in ext) ? ext.version + 1 : 2) && inc.signatureCount == 0)
-                )
-              ) ||
+              // Membership changes are performed by the Worker after
+              // validating and consuming a bound invitation transactionally.
               // Action 6: Any member updates category or tags while contract is not completed
               (
                 diffKeys.hasOnly(['category', 'tags', 'updatedAt']) &&
@@ -899,7 +916,9 @@ service cloud.firestore {
 
       // 4b. Captured Document Photos & PDFs
       match /attachments/{attachmentId} {
-        allow get, list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
+        allow get, list: if isSignedIn() &&
+                            request.auth.uid in resource.data.memberUids &&
+                            request.auth.uid in get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids;
 
         allow create: if isSignedIn() &&
                          isValidId(contractId) &&
@@ -909,6 +928,9 @@ service cloud.firestore {
                          incoming().keys().hasOnly(['uploadedByUid', 'uploadedByName', 'memberUids', 'fileName', 'mimeType', 'sizeBytes', 'sha256Hash', 'previewBase64', 'extractedText', 'category', 'tags', 'createdAt']) &&
                          isValidAttachment(incoming()) &&
                          request.auth.uid in get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids &&
+                         incoming().memberUids.size() == get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids.size() &&
+                         incoming().memberUids.hasAll(get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids) &&
+                         get(/databases/$(database)/documents/contracts/$(contractId)).data.signatureCount == 0 &&
                          get(/databases/$(database)/documents/contracts/$(contractId)).data.status in ['DRAFT', 'PENDING_APPROVALS'];
 
         allow update: if isSignedIn() &&
@@ -918,9 +940,12 @@ service cloud.firestore {
                            (
                              get(/databases/$(database)/documents/contracts/$(contractId)).data.creatorId == request.auth.uid &&
                              incoming().memberUids.hasAll(existing().memberUids) &&
+                             incoming().memberUids.size() == get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids.size() &&
+                             incoming().memberUids.hasAll(get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids) &&
                              incoming().diff(existing()).affectedKeys().hasOnly(['memberUids'])
                            ) || (
-                             request.auth.uid in existing().memberUids &&
+                         request.auth.uid in existing().memberUids &&
+                             request.auth.uid in get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids &&
                              incoming().uploadedByUid == existing().uploadedByUid &&
                              incoming().sha256Hash == existing().sha256Hash &&
                              incoming().createdAt == existing().createdAt &&
@@ -933,34 +958,29 @@ service cloud.firestore {
                          isValidId(contractId) &&
                          isValidId(attachmentId) &&
                          existing().uploadedByUid == request.auth.uid &&
+                         request.auth.uid in get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids &&
+                         get(/databases/$(database)/documents/contracts/$(contractId)).data.signatureCount == 0 &&
                          get(/databases/$(database)/documents/contracts/$(contractId)).data.status in ['DRAFT', 'PENDING_APPROVALS'];
       }
 
       // 4c-legacy. Historical Audit Trail kept read-only without deleting/migrating old records
       match /auditLogs/{logId} {
-        allow get, list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
+        allow get, list: if isSignedIn() && request.auth.uid in resource.data.memberUids &&
+                            request.auth.uid in get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids;
         allow create, update, delete: if false;
       }
 
       // 4c-trusted. Server-authoritative Contract Audit Trail (Worker-only writes)
       match /trustedAuditLogs/{logId} {
-        allow get: if isSignedIn() && (
-          request.auth.uid in resource.data.memberUids ||
-          request.auth.uid in get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids
-        );
-        allow list: if isSignedIn() && (
-          request.auth.uid in resource.data.memberUids ||
-          request.auth.uid in get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids
-        );
+        allow get, list: if isSignedIn() &&
+          request.auth.uid in get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids;
         allow create, update, delete: if false;
       }
 
       // 4c-client. Client-reported Non-Authoritative Activity Trail (never allowed to emit SIGNED/LOCKED/COMPLETED)
       match /clientActivityLogs/{logId} {
-        allow get, list: if isSignedIn() && (
-          request.auth.uid in resource.data.memberUids ||
-          request.auth.uid in get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids
-        );
+        allow get, list: if isSignedIn() &&
+          request.auth.uid in get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids;
 
         allow create: if isSignedIn() &&
                          isValidId(contractId) &&
@@ -969,6 +989,8 @@ service cloud.firestore {
                          incoming().keys().hasAll(['actorUid', 'actorName', 'memberUids', 'action', 'summary', 'snapshotHash', 'deviceInfo', 'createdAt']) &&
                          incoming().keys().hasOnly(['actorUid', 'actorName', 'memberUids', 'action', 'summary', 'snapshotHash', 'deviceInfo', 'trustSource', 'createdAt']) &&
                          isValidClientActivityLog(incoming()) &&
+                         incoming().memberUids.size() == get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids.size() &&
+                         incoming().memberUids.hasAll(get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids) &&
                          request.auth.uid in get(/databases/$(database)/documents/contracts/$(contractId)).data.memberUids;
 
         allow update, delete: if false;

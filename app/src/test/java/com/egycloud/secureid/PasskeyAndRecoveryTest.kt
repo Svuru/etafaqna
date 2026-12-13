@@ -35,6 +35,18 @@ import org.robolectric.annotation.Config
 @Config(sdk = [33])
 class PasskeyAndRecoveryTest {
 
+    @Test
+    fun `only credentials from the current security epoch appear active`() {
+        val legacy = PasskeyCredentialRecord(active = true)
+        assertTrue(legacy.effectiveForSecurityEpoch(0L).active)
+        assertFalse(legacy.effectiveForSecurityEpoch(1L).active)
+        assertFalse(legacy.effectiveForSecurityEpoch(null).active)
+        val fresh = PasskeyCredentialRecord(active = true, securityEpoch = 1L)
+        assertTrue(fresh.effectiveForSecurityEpoch(1L).active)
+        assertFalse(fresh.effectiveForSecurityEpoch(0L).active)
+        assertFalse(fresh.copy(active = false).effectiveForSecurityEpoch(1L).active)
+    }
+
     private object NoopStore : SecureIdStore {
         override fun observeCredentials(uid: String): Flow<List<PasskeyCredentialRecord>> = emptyFlow()
         override suspend fun saveCredential(record: PasskeyCredentialRecord) {}

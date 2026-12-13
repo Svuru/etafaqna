@@ -66,7 +66,9 @@ object CryptoAndPdfUtils {
     private val inviteAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
     private val secureRandom = SecureRandom()
 
-    fun generateInviteCode(length: Int = 8): String {
+    // Invitation codes are bearer secrets. New codes use 24 uniformly random
+    // characters from a 32-symbol alphabet (120 bits of entropy).
+    fun generateInviteCode(length: Int = 24): String {
         return buildString(length) {
             repeat(length) {
                 append(inviteAlphabet[secureRandom.nextInt(inviteAlphabet.length)])
@@ -581,7 +583,7 @@ object CryptoAndPdfUtils {
                 "المساحة المشتركة" to spaceLabel,
                 "المبلغ والعملة" to (contract.amount?.let { "${AgreementFormatters.formatAmount(it)} ${contract.currency}" } ?: "غير محدد"),
                 "موعد السداد / التنفيذ" to dueStr,
-                "الموافقة الصريحة (Secure ID)" to if (contract.requireFreshApproval) "مطلوبة بمصادقة حديثة على الإصدار رقم ${contract.effectiveVersion}" else "توقيع رقمي موثق بحساب Google",
+                "الموافقة الصريحة (Secure ID)" to if (contract.requireFreshApproval) "مطلوبة بمصادقة حديثة على الإصدار رقم ${contract.effectiveVersion}" else "غير مطلوبة لهذا العقد",
                 "كود التحقق المرجعي (Authenticity Ref)" to refCode,
                 "إصدار العقد" to "الإصدار ${contract.effectiveVersion}",
                 "تاريخ الإنشاء" to createdStr,

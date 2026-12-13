@@ -65,7 +65,6 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Smartphone
-import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -187,7 +186,7 @@ private enum class SpaceContractFilter(val label: String) {
     COMPLETED("مكتملة")
 }
 
-private enum class SpaceActivityFilter(val label: String, val categoryKey: String?) {
+internal enum class SpaceActivityFilter(val label: String, val categoryKey: String?) {
     ALL("الكل", null),
     DOCUMENTS("المستندات والأختام", "DOCUMENTS"),
     SIGNATURES("التوقيعات", "SIGNATURES"),
@@ -2210,7 +2209,7 @@ private fun SpaceDocumentCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SharedSpaceActivityLogSection(
+internal fun SharedSpaceActivityLogSection(
     logs: List<SpaceActivityLog>,
     currentUserId: String,
     selectedFilter: SpaceActivityFilter,
@@ -2239,7 +2238,7 @@ private fun SharedSpaceActivityLogSection(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Immutable Audit Shield Banner
+        // Space activity is reported by clients, even though entries are immutable.
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = palette.primaryTint.copy(alpha = 0.85f),
@@ -2261,7 +2260,7 @@ private fun SharedSpaceActivityLogSection(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.VerifiedUser,
+                        imageVector = Icons.Rounded.History,
                         contentDescription = null,
                         tint = palette.primaryDark,
                         modifier = Modifier.size(22.dp)
@@ -2269,14 +2268,14 @@ private fun SharedSpaceActivityLogSection(
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "سجل نشاط ثابت وغير قابل للتعديل",
+                        text = "سجل نشاط مبلّغ من الأجهزة",
                         fontFamily = TajawalFontFamily,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 14.sp,
                         color = palette.primaryDark
                     )
                     Text(
-                        text = "يوثّق كل رفع مستند، مشاهدة، توقيع، ملاحظة أو تذكير دفع بطابع زمني موثّق لضمان الشفافية الكاملة بين الطرفين.",
+                        text = "الأحداث وأوقاتها قد يبلّغ عنها أحد الطرفين، ولا تثبت التوقيع أو السداد. راجع سجل العقد الموثق للتحقق من التوقيع.",
                         fontFamily = TajawalFontFamily,
                         fontSize = 11.sp,
                         color = InkDetails,
@@ -2426,7 +2425,7 @@ private fun SharedSpaceActivityLogSection(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SpaceActivityLogCard(
+internal fun SpaceActivityLogCard(
     log: SpaceActivityLog,
     currentUserId: String,
     timeFormatter: SimpleDateFormat
@@ -2436,7 +2435,7 @@ private fun SpaceActivityLogCard(
     val icon = when (eventType) {
         SpaceActivityEventType.SPACE_CREATED,
         SpaceActivityEventType.CONTRACT_CREATED,
-        SpaceActivityEventType.PARTY_JOINED -> Icons.Rounded.VerifiedUser
+        SpaceActivityEventType.PARTY_JOINED -> Icons.Rounded.History
         SpaceActivityEventType.SIGNATURE_ADDED -> Icons.Rounded.Draw
         SpaceActivityEventType.SPACE_VIEWED,
         SpaceActivityEventType.DOCUMENT_VIEWED -> Icons.Rounded.Visibility
@@ -2454,7 +2453,7 @@ private fun SpaceActivityLogCard(
         "VIEWS" -> palette.softSurface to InkDetails
         else -> palette.primaryTint to palette.primaryDark
     }
-    val timestampText = log.createdAt?.toDate()?.let { timeFormatter.format(it) } ?: "الآن (طابع الخادم)"
+    val timestampText = log.createdAt?.toDate()?.let { timeFormatter.format(it) } ?: "الوقت غير متاح"
     val isMe = log.actorUid == currentUserId
 
     Surface(
@@ -2516,7 +2515,7 @@ private fun SpaceActivityLogCard(
                                 modifier = Modifier.size(11.dp)
                             )
                             Text(
-                                text = "سجل ثابت",
+                                text = "مبلّغ من الجهاز · غير موثق",
                                 fontFamily = TajawalFontFamily,
                                 fontSize = 10.sp,
                                 color = InkMuted

@@ -155,44 +155,30 @@ object AgreementIntegrityEngine {
             )
         }
 
-        if (cleanDocHash != null) {
-            val expectedPdfHashes = (
-                listOfNotNull(proof.exportedPdfSha256?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }) +
-                    proof.exportedPdfSha256History.map { it.trim().lowercase() }.filter { it.isNotEmpty() }
-                ).distinct()
-            val matchesPdf = expectedPdfHashes.any { constantTimeHexEquals(it, cleanDocHash) }
-            val matchesSnap = proof.snapshotHash.isNotBlank() && constantTimeHexEquals(proof.snapshotHash.lowercase(), cleanDocHash)
-            if (matchesPdf || matchesSnap) {
-                return AuthenticityVerificationReport(
-                    verdict = AuthenticityVerdict.DOCUMENT_MATCH,
-                    refCode = proof.refCode,
-                    proof = proof,
-                    presentedDocumentSha256 = cleanDocHash,
-                    detailAr = "بصمة الملف المختار (${cleanDocHash.take(16)}…) تطابق السجل الموثق تمامًا دون أي تعديل."
-                )
-            }
-            return AuthenticityVerificationReport(
-                verdict = AuthenticityVerdict.DOCUMENT_MISMATCH_TAMPERED,
-                refCode = proof.refCode,
-                proof = proof,
-                presentedDocumentSha256 = cleanDocHash,
-                detailAr = if (expectedPdfHashes.isEmpty()) {
-                    "بصمة الملف المختار لا تطابق بصمة الاتفاق المحفوظة — قد يكون الملف معدّلًا أو صُدّر بصيغة مختلفة عن السجل المرجعي."
-                } else {
-                    "تحذير: بصمة SHA-256 للملف المختار لا تطابق نسخة PDF الأصلية الموثقة لهذا العقد!"
-                }
-            )
-        }
-
+        val storedHash = proof.snapshotHash.lowercase()
+        val isPartial = cleanPresentedSnap != null && cleanPresentedSnap.matches(Regex("[a-f0-9]{12}")) &&
+            storedHash.length == 64 && constantTimeHexEquals(storedHash.take(12), cleanPresentedSnap)
         val isSuperseded = (presentedVersion != null && proof.version > presentedVersion) ||
-            (cleanPresentedSnap != null && !constantTimeHexEquals(proof.snapshotHash.lowercase(), cleanPresentedSnap))
+            (cleanPresentedSnap != null && !isPartial && !constantTimeHexEquals(storedHash, cleanPresentedSnap))
         if (isSuperseded) {
             return AuthenticityVerificationReport(
                 verdict = AuthenticityVerdict.AGREEMENT_SUPERSEDED,
-                refCode = proof.refCode,
-                proof = proof,
-                presentedDocumentSha256 = null,
-                detailAr = "تم تحديث العقد إلى الإصدار v${proof.version} — النسخة المعروضة في هذا الرابط قديمة."
+                refCode = proof.refCode, proof = proof, presentedDocumentSha256 = cleanDocHash,
+                detailAr = "تم تحديث العقد أو بصمة الرابط مختلفة عن السجل."
+            )
+        }
+        if (cleanDocHash != null) {
+            return AuthenticityVerificationReport(
+                verdict = AuthenticityVerdict.DOCUMENT_UNVERIFIED,
+                refCode = proof.refCode, proof = proof, presentedDocumentSha256 = cleanDocHash,
+                detailAr = "بصمات PDF مبلّغ عنها من الجهاز ولا تثبت صحة الملف."
+            )
+        }
+        if (isPartial) {
+            return AuthenticityVerificationReport(
+                verdict = AuthenticityVerdict.PARTIAL_SNAPSHOT_MATCH,
+                refCode = proof.refCode, proof = proof,
+                detailAr = "الرابط القديم يحتوي على جزء من البصمة فقط ولا يثبت تطابق العقد."
             )
         }
 
@@ -201,7 +187,7 @@ object AgreementIntegrityEngine {
             refCode = proof.refCode,
             proof = proof,
             presentedDocumentSha256 = null,
-            detailAr = "سجل الشهادة موجود وموثق (الإصدار v${proof.version}، ${proof.signatureCount} توقيعات). لاختبار ملف PDF بعينه، اختر الملف للمطابقة."
+            detailAr = "سجل الشهادة موجود وموثق (الإصدار v${proof.version}، ${proof.signatureCount} توقيعات). لا يمكن إثبات صحة ملف PDF من بصمة أرسلها الجهاز."
         )
     }
 

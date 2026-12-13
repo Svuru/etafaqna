@@ -1070,7 +1070,7 @@ test("Server-authoritative contract approve + sign prevents status escalation & 
   assert.equal(completeRes.status, 200);
   assert.equal((await completeRes.json()).contractStatus, "COMPLETED");
 
-  // Publish two distinct exported PDFs -> BOTH hashes remain verifiable (multi-export history)
+  // Client-reported PDF hashes are retained but are not proof of authenticity.
   // Server ignores forged snapshotHash/status/approvalCount in request body!
   callerUid = "alice_1";
   const pdf1 = "12ab".repeat(16);
@@ -1116,8 +1116,12 @@ test("Server-authoritative contract approve + sign prevents status escalation & 
         env
       )
     ).json();
-    assert.equal(vRes.verdict, "DOCUMENT_MATCH");
-    assert.equal(vRes.exportedPdfCount, 2);
+    assert.equal(vRes.verdict, "UNAVAILABLE_OFFLINE");
+    assert.equal(vRes.documentMatches, null);
+    assert.equal(vRes.reportedPdfHashMatch, true);
+    assert.equal(vRes.pdfHashTrustSource, "CLIENT_REPORTED_UNVERIFIED");
+    assert.equal(vRes.exportedPdfCount, 0);
+    assert.equal(vRes.clientReportedPdfCount, 2);
   }
 
   // Browser /verify HTML page returns HTTP 200 RTL Arabic page without leaking PII
@@ -1458,7 +1462,9 @@ test("QR challenges enforce membership, strong-auth grant gating, self-scan forb
       env
     )
   ).json();
-  assert.equal(matchRes.verdict, "DOCUMENT_MATCH");
+  assert.equal(matchRes.verdict, "UNAVAILABLE_OFFLINE");
+  assert.equal(matchRes.documentMatches, null);
+  assert.equal(matchRes.reportedPdfHashMatch, true);
 
   const tamperRes = await (
     await handler(
@@ -1470,7 +1476,17 @@ test("QR challenges enforce membership, strong-auth grant gating, self-scan forb
       env
     )
   ).json();
-  assert.equal(tamperRes.verdict, "DOCUMENT_MISMATCH_TAMPERED");
+  assert.equal(tamperRes.verdict, "UNAVAILABLE_OFFLINE");
+  assert.equal(tamperRes.documentMatches, null);
+  assert.equal(tamperRes.reportedPdfHashMatch, false);
+
+  for (const [hash, partial, verdict] of [["abcd".repeat(3), true, "UNAVAILABLE_OFFLINE"], ["abcd".repeat(16), false, "RECORD_VERIFIED"], ["abcd".repeat(3) + "ff".repeat(26), false, "AGREEMENT_SUPERSEDED"], ["ffff".repeat(3), false, "AGREEMENT_SUPERSEDED"]]) {
+    const r = await (await handler(new Request("https://auth.etafaqna.app/v1/authenticity/verify-document", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refCode: "EC-1234-ABCD-5678", presentedSnapshotHash: hash }) }), env)).json();
+    assert.equal(r.partialSnapshotHashMatch, partial);
+    assert.equal(r.verdict, verdict);
+  }
+  const oldLinkHtml = await (await handler(new Request("https://auth.etafaqna.app/verify?ref=EC-1234-ABCD-5678&h=abcdabcdabcd"), env)).text();
+  assert.ok(oldLinkHtml.includes("مطابقة جزئية فقط"));
 
   const supersededRes = await (
     await handler(
@@ -4386,3 +4402,19 @@ test("FirestoreRestStore handles lost :commit response (504 COMMIT_OUTCOME_UNCER
 
 
 
+
+
+test("authenticity references cannot be reassigned, including concurrent claims", async () => {
+  const store = createMemorySecureIdBackendStore();
+  const ref = "EC-LEGACY-TEST";
+  const results = await Promise.allSettled([
+    store.saveAuthenticityProof(ref, { refCode: ref, contractId: "owner", status: "SIGNED" }),
+    store.saveAuthenticityProof(ref, { refCode: ref, contractId: "attacker", status: "SIGNED" })
+  ]);
+  assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+  assert.equal(results.filter(r => r.status === "rejected" && r.reason.message === "AUTHENTICITY_REFERENCE_CONFLICT").length, 1);
+  const owner = (await store.getAuthenticityProof(ref)).contractId;
+  await store.saveAuthenticityProof(ref, { refCode: ref, contractId: owner, status: "COMPLETED" });
+  assert.equal((await store.getAuthenticityProof(ref)).status, "COMPLETED");
+  await assert.rejects(store.saveAuthenticityProof(ref, { refCode: ref, contractId: "different" }), /AUTHENTICITY_REFERENCE_CONFLICT/);
+});

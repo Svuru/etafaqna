@@ -78,6 +78,29 @@ object AgreementFormatters {
         }
     }
 
+    fun isValidTargetedInviteContact(rawContact: String): Boolean {
+        val (contact, channel) = normalizeContactAndChannel(rawContact)
+        return when (channel) {
+            "EMAIL" -> contact.matches(Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"))
+            "PHONE" -> contact.matches(Regex("^\\+[1-9][0-9]{7,14}$"))
+            else -> false
+        }
+    }
+
+    /** A targeted invitation must not silently become a bearer link. */
+    fun requireSafeInviteRecipient(channel: String, contact: String, contractContact: String?, existingInviteContact: String?) {
+        if (channel == "LINK") {
+            require(contact.isBlank() && contractContact.isNullOrBlank() && existingInviteContact.isNullOrBlank()) {
+                "الدعوة موجهة لمدعو محدد؛ أدخل بريده أو رقم هاتفه الدولي، أو عدّل بيانات العقد أولًا."
+            }
+        } else {
+            val (_, normalizedChannel) = normalizeContactAndChannel(contact)
+            require(channel == normalizedChannel && isValidTargetedInviteContact(contact)) {
+                "أدخل بريدًا صحيحًا أو رقم هاتف دوليًا يبدأ بـ + ورمز الدولة."
+            }
+        }
+    }
+
     fun canonicalSpaceId(uidA: String, uidB: String): String {
         val sorted = listOf(uidA.trim(), uidB.trim()).sorted()
         return "${sorted[0]}_${sorted[1]}"

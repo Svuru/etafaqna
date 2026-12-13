@@ -1165,8 +1165,8 @@ class ContractsViewModel(
 
     fun submitJoinByCode(onJoined: (String) -> Unit) {
         val code = joinCodeInput.value.trim()
-        if (code.length < 6) {
-            joinError.value = "أدخل كود الدعوة كامل (6 أحرف على الأقل)."
+        if (!code.matches(Regex("^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{24}$"))) {
+            joinError.value = "أدخل كود الدعوة الجديد المكوّن من 24 حرفًا؛ اطلب دعوة جديدة إذا كان الكود قديمًا."
             return
         }
         isJoining.value = true

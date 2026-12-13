@@ -852,12 +852,19 @@ class ContractRepository(
         return try {
             val uid = requireUserId()
             check(contract.creatorId == uid) { "منشئ العقد فقط يمكنه تحديث بيانات الدعوة." }
+            require(contract.inviteCode.matches(Regex("^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{24}$"))) {
+                "رمز الدعوة القديم غير مدعوم. أنشئ عقدًا جديدًا للحصول على دعوة آمنة."
+            }
             val cleanName = invitedName.trim().take(80)
             val (normalizedContact, channel) = AgreementFormatters.normalizeContactAndChannel(invitedContactRaw)
             val shareLink = AgreementFormatters.buildSecureInviteLink(contract.inviteCode)
 
             val inviteRef = db.collection("invites").document(contract.inviteCode)
             val inviteSnap = inviteRef.get().await()
+            AgreementFormatters.requireSafeInviteRecipient(
+                channel, normalizedContact, contract.invitedPartyContact,
+                if (inviteSnap.exists()) inviteSnap.getString("invitedContact") else null
+            )
             if (inviteSnap.exists()) {
                 val inviteUpdates = mutableMapOf<String, Any>(
                     "status" to "OPEN",
@@ -1195,26 +1202,21 @@ class ContractRepository(
 
     suspend fun joinContractByInviteCode(rawCode: String): Result<String> {
         val code = rawCode.trim().uppercase().replace(" ", "")
-        var path = "invites/$code"
+        // Invite codes are bearer secrets: never include them in logs or paths.
+        var path = "contracts/join"
         return try {
             val user = requireUser()
-            val uid = user.uid
-            require(code.length in 6..24 && code.matches(Regex("^[A-Z0-9\\-]+$"))) {
-                "كود الدعوة غير صالح"
+            require(code.matches(Regex("^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{24}$"))) {
+                "رمز الدعوة القديم غير مدعوم. اطلب من صاحب العقد إنشاء عقد جديد بدعوة آمنة."
             }
-            val inviteSnap = db.collection("invites").document(code).get().await()
-            if (!inviteSnap.exists()) {
-                return Result.failure(IllegalArgumentException("لم يتم العثور على دعوة بهذا الكود."))
-            }
-            val invite = inviteSnap.toObject(InviteLookup::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                ?: return Result.failure(IllegalArgumentException("بيانات الدعوة غير مكتملة."))
-
-            val contractId = invite.contractId
+            val client = requireConfiguredRpClient()
+            val join = client.joinContractByInvite(requireIdToken(), code).getOrThrow()
+            val contractId = join.contractId
             path = "contracts/$contractId"
             val contractRef = db.collection("contracts").document(contractId)
 
-            val existingSnap = runCatching { contractRef.get().await() }.getOrNull()
-            if (existingSnap != null && existingSnap.exists()) {
+            if (join.alreadyMember) {
+                val existingSnap = contractRef.get().await()
                 val existingContract = existingSnap.toObject(
                     ContractRecord::class.java,
                     DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
@@ -1224,14 +1226,6 @@ class ContractRepository(
                 }
                 return Result.success(contractId)
             }
-
-            contractRef.update(
-                mapOf(
-                    "memberUids" to FieldValue.arrayUnion(uid),
-                    "status" to ContractStatus.PENDING_APPROVALS.name,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
 
             val joinedSnap = contractRef.get().await()
             val joinedContract = joinedSnap.toObject(
@@ -1316,6 +1310,7 @@ class ContractRepository(
             val spaceSnap = spaceRef.get().await()
             if (!spaceSnap.exists()) {
                 val payload = mapOf(
+                    "sourceContractId" to contract.id,
                     "memberUids" to sortedUids,
                     "title" to spaceTitle,
                     "partyNames" to orderedNames,
@@ -1669,6 +1664,9 @@ class ContractRepository(
             val uid = user.uid
             check(memberUids.size == 2 && uid in memberUids) {
                 "يجب أن تكون عضوًا في المساحة لتسجيل النشاط."
+            }
+            require(eventType != SpaceActivityEventType.SIGNATURE_ADDED) {
+                "أحداث التوقيع الموثق متاحة من سجل العقد على الخادم فقط."
             }
             val actorName = (user.displayName?.takeIf { it.isNotBlank() } ?: user.email?.substringBefore("@") ?: "عضو").take(80)
             val cleanTargetId = targetId?.trim()?.takeIf {
@@ -2171,7 +2169,7 @@ class ContractRepository(
                 ?: user.phoneNumber?.takeIf { it.isNotBlank() })?.take(32)
 
             val idToken = requireIdToken()
-            val signRes = client.signContract(
+            client.signContract(
                 firebaseIdToken = idToken,
                 contractId = contract.id,
                 signatureSvgPath = signatureSvgPath,
@@ -2186,18 +2184,9 @@ class ContractRepository(
             ).getOrThrow()
 
             if (contract.memberUids.size == 2) {
-                val linkedSpaceId = ensureBilateralSpaceAndLinkHistory(contract, user)
-                    ?: contract.spaceId?.takeIf { it.isNotBlank() }
-                if (!linkedSpaceId.isNullOrBlank()) {
-                    recordSpaceActivity(
-                        spaceId = linkedSpaceId,
-                        memberUids = contract.memberUids,
-                        eventType = SpaceActivityEventType.SIGNATURE_ADDED,
-                        summary = "أضاف $signerName توقيعه الرقمي على «${contract.title}» (الحالة: ${signRes.contractStatus})",
-                        targetId = contract.id,
-                        targetTitle = contract.title
-                    )
-                }
+                // Signature evidence is written to the contract's trusted audit
+                // by the server, never as a client-created space activity event.
+                ensureBilateralSpaceAndLinkHistory(contract, user)
             }
 
             Result.success(Unit)

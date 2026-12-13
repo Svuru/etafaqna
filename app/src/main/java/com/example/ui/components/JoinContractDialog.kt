@@ -68,12 +68,20 @@ fun JoinContractDialog(
                     color = InkMuted,
                     lineHeight = 19.sp
                 )
+                Text(
+                    text = "يجب تسجيل الدخول بالبريد المدعو الموثق، أو أن يكون رقم الهاتف المدعو موثقًا في حساب Firebase. التحقق من رقم الهاتف غير متاح حاليًا داخل التطبيق.",
+                    fontFamily = TajawalFontFamily,
+                    fontSize = 12.sp,
+                    color = InkMuted,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.testTag("invite_recipient_verification_notice")
+                )
                 OutlinedTextField(
                     value = inviteCode,
                     onValueChange = onCodeChange,
                     placeholder = {
                         Text(
-                            text = "مثال: K7P9M2QA",
+                            text = "أدخل كود الدعوة المكوّن من 24 حرفًا",
                             fontFamily = DmSansFontFamily,
                             fontSize = 14.sp,
                             color = InkPlaceholder
