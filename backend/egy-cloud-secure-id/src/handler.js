@@ -123,7 +123,7 @@ function renderVerifyHtmlPage({ refCode, doc, presentedHash, presentedVersion })
 <style>body{font-family:system-ui,sans-serif;background:#f8fafc;color:#0f172a;padding:24px;margin:0}.card{max-width:600px;margin:24px auto;background:#fff;border:1px solid #cbd5e1;border-radius:16px;padding:24px}.badge{display:inline-block;padding:6px 14px;border-radius:999px;background:${badgeBg};color:${badgeColor};font-weight:700}.row{padding:8px 0;border-bottom:1px solid #f1f5f9;font-size:14px}.mono{font-family:monospace;font-size:12px;word-break:break-all}</style>
 </head><body><div class="card">
 <span class="badge">${badgeText}</span>
-<h2>${escapeHtml(doc.agreementTitle || "اتفاقية موثقة")}</h2>
+<h2>سجل التحقق من الاتفاقية</h2>
 <div class="row"><strong>الرمز المرجعي:</strong> <span class="mono">${escapeHtml(doc.refCode || refCode)}</span></div>
 <div class="row"><strong>الحالة:</strong> ${escapeHtml(doc.status)} (v${escapeHtml(doc.version)})</div>
 <div class="row"><strong>عدد التوقيعات:</strong> ${escapeHtml(doc.signatureCount)} | <strong>الموافقات:</strong> ${escapeHtml(doc.approvalCount)}</div>
@@ -466,7 +466,6 @@ export function createSecureIdHandler({
       return json({
         found: true,
         refCode: doc.refCode || refCode,
-        agreementTitle: doc.agreementTitle,
         contractType: doc.contractType,
         snapshotHash: doc.snapshotHash,
         exportedPdfSha256: null,
@@ -507,7 +506,6 @@ export function createSecureIdHandler({
       return json({
         found: true,
         refCode: doc.refCode || refCode,
-        agreementTitle: doc.agreementTitle,
         contractType: doc.contractType,
         snapshotHash: doc.snapshotHash,
         exportedPdfSha256: null,

@@ -246,6 +246,10 @@ test("Contract lifecycle: create, invite lookup, join, attach, sign, lock, compl
   await assertSucceeds(
     alice.collection("contracts").doc(contractId).update({
       attachmentCount: 1,
+      attachmentHashes: [SAMPLE_HASH],
+      snapshotHash: "b".repeat(64),
+      version: 2,
+      signatureCount: 0,
       updatedAt: new Date(Date.now() - 3400),
     })
   );
@@ -1470,7 +1474,8 @@ test("Egy Cloud Secure ID: credentials, sessions, audit, recovery state (no plai
     })
   );
 
-  // Direct client writes to agreementAuthenticity are blocked; Worker populates it & public exact-ref GET is allowed
+  // Direct client reads and writes to the sensitive registry are blocked.
+  // The Worker exposes a sanitized verification response instead.
   await assertFails(
     alice.collection("agreementAuthenticity").doc("EC-1234-ABCD-5678").set({
       contractId: "c_qr_1",
@@ -1499,7 +1504,8 @@ test("Egy Cloud Secure ID: credentials, sessions, audit, recovery state (no plai
       updatedAtMs: now,
     });
   });
-  await assertSucceeds(unauth.collection("agreementAuthenticity").doc("EC-1234-ABCD-5678").get());
+  await assertFails(unauth.collection("agreementAuthenticity").doc("EC-1234-ABCD-5678").get());
+  await assertFails(alice.collection("agreementAuthenticity").doc("EC-1234-ABCD-5678").get());
   await assertFails(unauth.collection("agreementAuthenticity").get());
 });
 

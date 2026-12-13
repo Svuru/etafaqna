@@ -1451,6 +1451,7 @@ test("QR challenges enforce membership, strong-auth grant gating, self-scan forb
   ).json();
   assert.equal(getPublic.found, true);
   assert.equal(getPublic.creatorEmail, undefined);
+  assert.equal(getPublic.agreementTitle, undefined);
 
   const matchRes = await (
     await handler(
@@ -1463,6 +1464,7 @@ test("QR challenges enforce membership, strong-auth grant gating, self-scan forb
     )
   ).json();
   assert.equal(matchRes.verdict, "UNAVAILABLE_OFFLINE");
+  assert.equal(matchRes.agreementTitle, undefined);
   assert.equal(matchRes.documentMatches, null);
   assert.equal(matchRes.reportedPdfHashMatch, true);
 
@@ -1487,6 +1489,7 @@ test("QR challenges enforce membership, strong-auth grant gating, self-scan forb
   }
   const oldLinkHtml = await (await handler(new Request("https://auth.etafaqna.app/verify?ref=EC-1234-ABCD-5678&h=abcdabcdabcd"), env)).text();
   assert.ok(oldLinkHtml.includes("مطابقة جزئية فقط"));
+  assert.equal(oldLinkHtml.includes("اتفاقية بيع"), false);
 
   const supersededRes = await (
     await handler(

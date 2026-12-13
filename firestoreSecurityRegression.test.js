@@ -87,6 +87,25 @@ test('partial signatures block attachment creates, deletes, and parent attachmen
     snapshotHash: 'b'.repeat(64), version: 2, signatureCount: 0, updatedAt: new Date() }));
 });
 
+test('narrow invitation and attachment edits reject unauthorized and invalid changes', async () => {
+  const alice = env.authenticatedContext(aliceUid).firestore();
+  const eve = env.authenticatedContext(eveUid).firestore();
+  await env.withSecurityRulesDisabled(async ctx => {
+    await ctx.firestore().collection('contracts').doc('narrow_edits').set(contractData());
+    await ctx.firestore().collection('contracts').doc('bilateral_edits').set(contractData([aliceUid, bobUid]));
+  });
+  const ref = alice.collection('contracts').doc('narrow_edits');
+  const updatedAt = new Date();
+  await assertFails(eve.collection('contracts').doc('narrow_edits').update({ invitedPartyContact: 'eve@example.com', updatedAt }));
+  await assertFails(ref.update({ invitedPartyContact: 'x'.repeat(121), updatedAt }));
+  await assertFails(ref.update({ invitedPartyName: 123, updatedAt }));
+  await assertFails(alice.collection('contracts').doc('bilateral_edits').update({ invitedPartyContact: 'x@example.com', updatedAt }));
+  await assertFails(ref.update({ attachmentCount: 51, attachmentHashes: [], snapshotHash: 'b'.repeat(64), version: 2, signatureCount: 0, updatedAt }));
+  await assertFails(ref.update({ attachmentCount: 1, attachmentHashes: 'invalid', snapshotHash: 'b'.repeat(64), version: 2, signatureCount: 0, updatedAt }));
+  await assertFails(ref.update({ attachmentCount: 1, attachmentHashes: [], snapshotHash: 'short', version: 2, signatureCount: 0, updatedAt }));
+  await assertFails(ref.update({ attachmentCount: 1, attachmentHashes: [], snapshotHash: 'b'.repeat(64), version: 2, signatureCount: 1, updatedAt }));
+});
+
 test('a bilateral space requires an existing contract with precisely both members', async () => {
   const alice = env.authenticatedContext(aliceUid).firestore();
   const bob = env.authenticatedContext(bobUid).firestore();

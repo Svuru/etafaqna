@@ -546,10 +546,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // 1c. Standalone Agreement Authenticity Registry (Exact-Ref lookup read; Worker-only writes)
+    // 1c. Authenticity records contain contract metadata; the Worker exposes
+    // only its explicitly sanitized verification response to the public.
     match /agreementAuthenticity/{refCode} {
-      allow get: if isValidAuthenticityRef(refCode);
-      allow list, create, update, delete: if false;
+      allow read, write: if false;
     }
 
     // 1d. Legacy WhatsApp Verification Challenges (archived owner read-only; no new client writes)
@@ -825,6 +825,52 @@ service cloud.firestore {
       let ext = resource.data;
       let diffKeys = inc.diff(ext).affectedKeys();
       return (
+        // Full term revisions need full schema validation. Check their cheap
+        // discriminators first, before evaluating the narrower update paths.
+        (
+          inc.snapshotHash != ext.snapshotHash &&
+          ext.creatorId == request.auth.uid &&
+          diffKeys.hasAny(['invitedPartyName', 'invitedPartyContact', 'requirePhoneVerification', 'requireFreshApproval', 'contractType', 'title', 'terms', 'amount', 'currency', 'dueDate', 'status', 'category', 'tags']) &&
+          diffKeys.hasOnly(['invitedPartyName', 'invitedPartyContact', 'requirePhoneVerification', 'requireFreshApproval', 'contractType', 'title', 'terms', 'amount', 'currency', 'dueDate', 'status', 'snapshotHash', 'version', 'authenticityRefCode', 'signatureCount', 'category', 'tags', 'updatedAt']) &&
+          inc.signatureCount == 0 &&
+          ext.status in ['DRAFT', 'PENDING_APPROVALS'] &&
+          inc.status in ['DRAFT', 'PENDING_APPROVALS'] &&
+          inc.version == (('version' in ext) ? ext.version + 1 : 2) &&
+          isValidContract(inc)
+        ) ||
+        // Validate only the changed invitation fields on this narrow path.
+        // Re-validating large, unchanged attachment lists exhausts the rules
+        // expression budget; hasOnly prevents changing any other fields.
+        (
+          diffKeys.hasOnly(['invitedPartyName', 'invitedPartyContact', 'updatedAt']) &&
+          ext.creatorId == request.auth.uid &&
+          ext.memberUids is list && ext.memberUids.size() < 2 &&
+          ext.status in ['DRAFT', 'PENDING_APPROVALS'] &&
+          (!('invitedPartyName' in inc) || (inc.invitedPartyName is string && inc.invitedPartyName.size() <= 80)) &&
+          (!('invitedPartyContact' in inc) || (inc.invitedPartyContact is string && inc.invitedPartyContact.size() <= 120)) &&
+          inc.updatedAt is timestamp && inc.updatedAt <= request.time
+        ) ||
+        // Attachment revisions validate every field this narrow update may alter.
+        // Unchanged fields need not be revalidated against the full schema.
+        (
+          diffKeys.hasOnly(['attachmentCount', 'attachmentHashes', 'snapshotHash', 'version', 'authenticityRefCode', 'signatureCount', 'updatedAt']) &&
+          request.auth.uid in ext.memberUids &&
+          ext.status in ['DRAFT', 'PENDING_APPROVALS'] &&
+          (!diffKeys.hasAny(['attachmentCount', 'attachmentHashes']) || ext.signatureCount == 0) &&
+          inc.attachmentCount is int && inc.attachmentCount >= 0 && inc.attachmentCount <= 50 &&
+          (!('attachmentHashes' in inc) || (inc.attachmentHashes is list && inc.attachmentHashes.size() <= 50)) &&
+          inc.snapshotHash is string && inc.snapshotHash.size() >= 16 && inc.snapshotHash.size() <= 128 &&
+          (!('version' in inc) || (inc.version is int && inc.version >= 1 && inc.version <= 1000)) &&
+          (!('authenticityRefCode' in inc) || isValidAuthenticityRef(inc.authenticityRefCode)) &&
+          inc.signatureCount is int && inc.signatureCount >= 0 && inc.signatureCount <= 10 &&
+          inc.updatedAt is timestamp && inc.updatedAt <= request.time &&
+          (!('version' in ext) || !('version' in inc) || inc.version >= ext.version) &&
+          (
+            (inc.snapshotHash == ext.snapshotHash && inc.signatureCount == ext.signatureCount &&
+             !diffKeys.hasAny(['attachmentCount', 'attachmentHashes', 'version'])) ||
+            (inc.snapshotHash != ext.snapshotHash && inc.version == (('version' in ext) ? ext.version + 1 : 2) && inc.signatureCount == 0)
+          )
+        ) ||
         // Allow linking any existing bilateral contract (including past completed ones) to its verified SharedSpace
         (
           diffKeys.hasOnly(['spaceId', 'updatedAt']) &&
@@ -842,40 +888,6 @@ service cloud.firestore {
             // Authoritative signature count and SIGNED/COMPLETED lifecycle transitions are Worker-only.
             // Actions 1, 1b, 2, 3, 6: Match action predicates first, then validate full contract schema once
             (
-              // Check attachment-only revisions before broader edit predicates.
-              // A large attachmentHashes list makes repeated diff evaluation
-              // expensive enough to exceed Firestore's expression limit.
-              (
-                diffKeys.hasOnly(['attachmentCount', 'attachmentHashes', 'snapshotHash', 'version', 'authenticityRefCode', 'signatureCount', 'updatedAt']) &&
-                request.auth.uid in ext.memberUids &&
-                ext.status in ['DRAFT', 'PENDING_APPROVALS'] &&
-                inc.status == ext.status &&
-                (!diffKeys.hasAny(['attachmentCount', 'attachmentHashes']) || ext.signatureCount == 0) &&
-                (!('version' in ext) || !('version' in inc) || inc.version >= ext.version) &&
-                (
-                  (inc.snapshotHash == ext.snapshotHash && inc.signatureCount == ext.signatureCount &&
-                   !diffKeys.hasAny(['attachmentCount', 'attachmentHashes', 'version'])) ||
-                  (inc.snapshotHash != ext.snapshotHash && inc.version == (('version' in ext) ? ext.version + 1 : 2) && inc.signatureCount == 0)
-                )
-              ) ||
-              // Action 1: Creator edits pre-completion terms (DRAFT or PENDING_APPROVALS), advancing version & snapshotHash and resetting signatureCount to 0 (historical signatures stay intact in subcollection)
-              (
-                diffKeys.hasOnly(['invitedPartyName', 'invitedPartyContact', 'requirePhoneVerification', 'requireFreshApproval', 'contractType', 'title', 'terms', 'amount', 'currency', 'dueDate', 'status', 'snapshotHash', 'version', 'authenticityRefCode', 'signatureCount', 'category', 'tags', 'updatedAt']) &&
-                ext.creatorId == request.auth.uid &&
-                inc.signatureCount == 0 &&
-                ext.status in ['DRAFT', 'PENDING_APPROVALS'] &&
-                inc.status in ['DRAFT', 'PENDING_APPROVALS'] &&
-                inc.snapshotHash != ext.snapshotHash &&
-                inc.version == (('version' in ext) ? ext.version + 1 : 2)
-              ) ||
-              // Action 1b: Creator sets/updates invited counterparty contact before they join
-              (
-                diffKeys.hasOnly(['invitedPartyName', 'invitedPartyContact', 'updatedAt']) &&
-                ext.creatorId == request.auth.uid &&
-                inc.signatureCount == ext.signatureCount &&
-                ext.memberUids.size() < 2 &&
-                ext.status in ['DRAFT', 'PENDING_APPROVALS']
-              ) ||
               // Membership changes are performed by the Worker after
               // validating and consuming a bound invitation transactionally.
               // Action 6: Any member updates category or tags while contract is not completed
