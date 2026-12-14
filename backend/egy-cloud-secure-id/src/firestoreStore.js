@@ -1395,7 +1395,7 @@ export function createFirestoreRestStore({
     return idx >= 0 ? full.slice(idx + marker.length) : full;
   }
 
-  async function getDocsBatch(relPaths, transactionId = null) {
+  async function getDocsBatch(relPaths, transactionId = null, versions = null) {
     const uniquePaths = Array.from(new Set((relPaths || []).filter(Boolean)));
     const resultMap = new Map();
     if (uniquePaths.length === 0) return resultMap;
@@ -1424,6 +1424,7 @@ export function createFirestoreRestStore({
     if (Array.isArray(rows)) {
       for (const row of rows) {
         if (row?.found?.name) {
+          versions?.set(extractRelDocPath(row.found.name), row.found.updateTime);
           resultMap.set(extractRelDocPath(row.found.name), fromFirestoreDoc(row.found));
         } else if (row?.missing) {
           resultMap.set(extractRelDocPath(row.missing), null);
@@ -1680,6 +1681,51 @@ export function createFirestoreRestStore({
     const profilePath = `users/${encodeSegment(params.uid)}`;
     const docs = await getDocsBatch([grantPath, profilePath], tx);
     return buildValidatedGrantUpdate(docs.get(grantPath), params, docs.get(profilePath));
+  }
+
+  // Avoid simultaneous lock upgrades on this single-document counter. Each
+  // increment must still match the exact version read, including first use.
+  async function incrementTotpCounter(path, limit, windowMs, nowMs) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const versions = new Map();
+      const docs = await getDocsBatch([path], null, versions);
+      const current = docs.get(path);
+      if (!docs.has(path) || (versions.has(path) && (!current || !versions.get(path) ||
+          !Number.isSafeInteger(current.count) || current.count < 0 ||
+          !Number.isSafeInteger(current.resetAtMs)))) {
+        throw new Error("FIRESTORE_INVALID_COUNTER");
+      }
+      const active = current && nowMs < current.resetAtMs;
+      if (active && current.count >= limit) {
+        return { allowed: false, remaining: 0, resetAtMs: current.resetAtMs };
+      }
+      const next = active
+        ? { count: current.count + 1, resetAtMs: current.resetAtMs }
+        : { count: 1, resetAtMs: nowMs + windowMs };
+      const token = await getAccessToken();
+      const write = {
+        update: { name: `${dbPath}/${path}`, fields: toFirestoreFields(next) },
+        currentDocument: current ? { updateTime: versions.get(path) } : { exists: false }
+      };
+      let response;
+      try {
+        response = await fetchWithTimeout(`${baseUrl}:commit`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ writes: [write] })
+        });
+      } catch {
+        throw new Error("FIRESTORE_TX_COMMIT_UNCERTAIN:COUNTER");
+      }
+      if (response.ok) return { allowed: true, remaining: limit - next.count, resetAtMs: next.resetAtMs };
+      if (response.status === 504) throw new Error("FIRESTORE_TX_COMMIT_UNCERTAIN:HTTP_504");
+      const status = response.status === 400 ? (await response.json().catch(() => null))?.error?.status : null;
+      if (response.status !== 409 && status !== "FAILED_PRECONDITION") {
+        throw new Error(`FIRESTORE_TX_COMMIT_FAILED:${response.status}`);
+      }
+      if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 20 + Math.random() * 150));
+    }
+    throw new Error("FIRESTORE_TX_COMMIT_FAILED:409");
   }
 
   return {
@@ -2495,6 +2541,7 @@ export function createFirestoreRestStore({
 
     async checkAndIncrementRateLimit(bucketKey, limit, windowMs, nowMs) {
       const docPath = `secureIdRateLimits/${encodeSegment(bucketKey)}`;
+      if (bucketKey.startsWith("totp:")) return incrementTotpCounter(docPath, limit, windowMs, nowMs);
       return runInTransaction(
         async (tx) => {
           const existing = await getDoc(docPath, tx);

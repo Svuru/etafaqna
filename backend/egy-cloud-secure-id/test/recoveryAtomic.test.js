@@ -250,6 +250,38 @@ test("Firestore passkey-grant consumption and factor disable share one commit", 
   assert.equal(commits[0].writes[3].update.fields.securityFactorVersion.integerValue, "1");
 });
 
+test("TOTP counter rechecks the limit after a competing update and never retries an uncertain write", async () => {
+  const version = "2026-01-02T03:04:05.000001Z";
+  for (const scenario of ["conflict", "timeout"]) {
+    let reads = 0;
+    let writes = 0;
+    const store = createFirestoreRestStore({
+      projectId: "test", databaseId: "(default)", useEmulatorNoAuth: true,
+      apiOrigin: "http://localhost:8085",
+      fetchImpl: async (url, init) => {
+        const body = JSON.parse(init.body);
+        if (url.endsWith(":batchGet")) {
+          reads++;
+          return Response.json([{ found: { name: body.documents[0], updateTime: version,
+            fields: { count: { integerValue: reads === 1 ? "4" : "5" }, resetAtMs: { integerValue: "10000" } }
+          } }]);
+        }
+        assert.ok(url.endsWith(":commit"));
+        writes++;
+        assert.deepEqual(body.writes[0].currentDocument, { updateTime: version });
+        assert.equal(body.writes[0].update.fields.count.integerValue, "5");
+        if (scenario === "timeout") return new Response(null, { status: 504 });
+        return Response.json({ error: { status: "FAILED_PRECONDITION" } }, { status: 400 });
+      }
+    });
+    const result = store.checkAndIncrementRateLimit("totp:alice", 5, 9000, 1000);
+    if (scenario === "timeout") await assert.rejects(result, /COMMIT_UNCERTAIN/);
+    else assert.deepEqual(await result, { allowed: false, remaining: 0, resetAtMs: 10000 });
+    assert.equal(writes, 1);
+    assert.equal(reads, scenario === "timeout" ? 1 : 2);
+  }
+});
+
 test("TOTP worst-case conflicts and cleanup stay within the Workers Free subrequest budget", async () => {
   let fetchCount = 0;
   let txNumber = 0;
@@ -283,6 +315,7 @@ test("TOTP worst-case conflicts and cleanup stay within the Workers Free subrequ
       const { writes } = JSON.parse(init.body);
       const first = writes[0];
       const kind = first.delete ? "cleanup" : first.update.name.includes("secureIdRateLimits") ? "limit" : "totp";
+      if (kind === "limit") assert.deepEqual(first.currentDocument, { exists: false });
       attempts[kind]++;
       const failUntil = { limit: 2, totp: 5, cleanup: 3 }[kind];
       return attempts[kind] <= failUntil ? Response.json({ error: "ABORTED" }, { status: 409 }) : Response.json({});
@@ -299,7 +332,7 @@ test("TOTP worst-case conflicts and cleanup stay within the Workers Free subrequ
   const res = await handler(req, { FIREBASE_PROJECT_ID: "test", TOTP_ENCRYPTION_KEY: key64 });
   assert.equal(res.status, 200);
   assert.deepEqual(attempts, { limit: 3, totp: 6, cleanup: 3 });
-  assert.equal(fetchCount, 36);
+  assert.equal(fetchCount, 33);
   // Two cold JWKS requests and one OAuth request are not made by this mock.
   assert.ok(fetchCount + 3 < 50);
 });
