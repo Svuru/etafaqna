@@ -32,7 +32,14 @@ debug.keystore.base64
 *.key
 *service-account*.json
 *firebase-adminsdk*.json
-app/src/staging/google-services.json
+google-services.json
+*.protected
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.wrangler/
+node_modules/
+.kotlin/
 *.phase1-backup
 dist/
 
