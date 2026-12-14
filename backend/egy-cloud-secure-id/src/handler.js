@@ -148,7 +148,7 @@ function isFirestoreQuotaOrUnavailable(err) {
 
 function isFirestoreTxConflict(err) {
   const msg = String(err?.message || "");
-  return /FIRESTORE_TX_COMMIT_FAILED:409|ABORTED/i.test(msg);
+  return /^FIRESTORE_(?:TX_COMMIT|TX_BEGIN|BATCH_GET)_FAILED:409$|ABORTED/i.test(msg);
 }
 
 function isCommitUncertainError(err) {

@@ -494,7 +494,13 @@ test("Real Firestore Emulator: concurrent invite join has at most one new member
   ]);
   const wins = responses.filter((res) => res.status === 200);
   assert.ok(wins.length <= 1, `more than one winner; statuses: ${responses.map((r) => r.status)}`);
-  assert.ok(responses.every((res) => [200, 404, 409].includes(res.status)));
+  for (const response of responses) {
+    if (![200, 404, 409].includes(response.status)) {
+      const body = await response.clone().json().catch(() => ({}));
+      const code = /^[A-Z_]{1,80}$/.test(body?.error) ? body.error : "UNKNOWN";
+      assert.fail(`Unexpected invite join status ${response.status} (${code})`);
+    }
+  }
   let contract = await store.getContract("join_contract_1");
   if (wins.length === 0) {
     // Both attempts may exhaust retries during real contention. They must not

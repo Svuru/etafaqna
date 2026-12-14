@@ -204,6 +204,28 @@ test("REST join commits contract membership and invite closure in one transactio
   assert.equal(commits[0].writes[1].update.fields.status.stringValue, "CLOSED");
 });
 
+test("an invite read conflict returns a retryable conflict and never commits membership", async () => {
+  const calls = [];
+  const store = createFirestoreRestStore({
+    projectId: "test", databaseId: "(default)", useEmulatorNoAuth: true,
+    apiOrigin: "http://localhost:8085",
+    fetchImpl: async (url) => {
+      const method = url.split(":").at(-1);
+      calls.push(method);
+      if (method === "beginTransaction") return Response.json({ transaction: "join-tx" });
+      if (method === "batchGet") return Response.json({ error: "ABORTED" }, { status: 409 });
+      if (method === "rollback") return Response.json({});
+      throw new Error("Unexpected Firestore request");
+    }
+  });
+  store.checkAndIncrementRateLimit = async () => ({ allowed: true });
+  const handler = createSecureIdHandler({ store, verifyToken: async () => ({ uid: "bob" }) });
+  const res = await handler(request("bob"), env);
+  assert.equal(res.status, 409);
+  assert.deepEqual(await res.json(), { error: "CONCURRENT_MODIFICATION_CONFLICT", retryable: true });
+  assert.deepEqual(calls, ["beginTransaction", "batchGet", "rollback"]);
+});
+
 test("unknown commit outcome remains uncertain rather than retrying the join", async () => {
   const { handler, store } = makeHandler();
   store.joinContractByInvite = async () => { throw new Error("FIRESTORE_TX_COMMIT_UNCERTAIN:test"); };

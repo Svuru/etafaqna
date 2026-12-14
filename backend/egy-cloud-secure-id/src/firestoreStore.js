@@ -1543,7 +1543,7 @@ export function createFirestoreRestStore({
     return rows.map((r) => (r.document ? fromFirestoreDoc(r.document) : null)).filter(Boolean);
   }
 
-  async function runInTransaction(fn, { maxRetries = 8, maxWallMs = 18000 } = {}) {
+  async function runInTransaction(fn, { maxRetries = 8, maxWallMs = 18000, retrySpreadMs = 40 } = {}) {
     const txStartedAtMs = Date.now();
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       if (attempt > 0 && maxWallMs > 0 && Date.now() - txStartedAtMs >= maxWallMs) {
@@ -1601,7 +1601,7 @@ export function createFirestoreRestStore({
             }
             if (commitRes.status === 409 && attempt < maxRetries) {
               // On HTTP 409 ABORTED, Firestore has already terminated the transaction server-side.
-              const jitter = Math.floor(Math.random() * (40 * (attempt + 1)));
+              const jitter = Math.floor(Math.random() * (retrySpreadMs * (attempt + 1)));
               await new Promise((r) => setTimeout(r, 15 * (attempt + 1) + jitter));
               continue;
             }
@@ -2523,7 +2523,9 @@ export function createFirestoreRestStore({
             result: { allowed, remaining: Math.max(0, limit - next.count), resetAtMs: next.resetAtMs }
           };
         },
-        { maxRetries: 2 }
+        // Spread retries for callers sharing one counter without increasing
+        // the transaction count or changing the rate limit.
+        { maxRetries: 2, retrySpreadMs: 350 }
       );
     },
     async resetRateLimit(bucketKey, { maxRetries = 8 } = {}) {
