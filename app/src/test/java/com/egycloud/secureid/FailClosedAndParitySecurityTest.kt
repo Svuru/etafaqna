@@ -337,11 +337,11 @@ class FailClosedAndParitySecurityTest {
             snapshotHash = "abcdef1234567890".repeat(4)
         )
         assertEquals(
-            "etafaqna://verify?ref=EC-1111-2222-3333&h=abcdef123456",
+            "etafaqna://verify?ref=EC-1111-2222-3333&h=${blankProof.snapshotHash}",
             blankProof.buildVerifyUrl("")
         )
         assertEquals(
-            "https://my-rp.workers.dev/verify?ref=EC-1111-2222-3333&h=abcdef123456",
+            "https://my-rp.workers.dev/verify?ref=EC-1111-2222-3333&h=${blankProof.snapshotHash}",
             blankProof.buildVerifyUrl("https://my-rp.workers.dev/")
         )
         assertEquals("etafaqna://join?code=ABC12345", AgreementFormatters.buildSecureInviteLink("ABC12345", ""))
@@ -351,6 +351,13 @@ class FailClosedAndParitySecurityTest {
         )
 
         val hosts = setOf("etafaqna.app", "my-rp.workers.dev")
+        val roundTrip = DeepLinkSanitizer.parseFromString(
+            blankProof.buildVerifyUrl("https://my-rp.workers.dev/"),
+            allowedAppLinkHosts = hosts
+        ) as SanitizedDeepLink.VerifyAuthenticity
+        assertEquals(blankProof.snapshotHash, roundTrip.presentedHash)
+
+        // Existing short-hash links must still open as partial references.
         val verifiedWorkerLink = DeepLinkSanitizer.parseFromString(
             "https://my-rp.workers.dev/verify?ref=EC-1111-2222-3333&h=abcdef123456",
             allowedAppLinkHosts = hosts
