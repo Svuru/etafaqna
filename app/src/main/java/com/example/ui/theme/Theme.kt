@@ -58,8 +58,8 @@ fun paletteColorsFor(palette: AppThemePalette): EtafaqnaPaletteColors = when (pa
         orbOne = Color(0xFFDCEFD2),
         orbTwo = Color(0xFFFFE5CF),
         orbThree = Color(0xFFE7E3FF),
-        previewGradientStart = Color(0xFF597B54),
-        previewGradientEnd = Color(0xFFF0A36B)
+        previewGradientStart = Color(0xFF206454),
+        previewGradientEnd = Color(0xFFCCAC72)
     )
 
     AppThemePalette.SUNSET_PEACH -> EtafaqnaPaletteColors(

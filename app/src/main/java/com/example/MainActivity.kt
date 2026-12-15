@@ -24,6 +24,11 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.background
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -150,7 +155,14 @@ class MainActivity : FragmentActivity() {
                 animatedBackgroundEnabled = settings.animatedBackgroundEnabled,
                 animationsEnabled = settings.animationsEnabled
             ) {
+                var showThemes by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                var welcome by remember { mutableStateOf(savedInstanceState == null && settings.animationsEnabled) }
+                LaunchedEffect(Unit) {
+                    kotlinx.coroutines.delay(850)
+                    welcome = false
+                }
                 AppContent(
+                    onThemes = { showThemes = true },
                     repository = repository,
                     settingsRepository = settingsRepository,
                     offlineCacheRepository = offlineCacheRepository,
@@ -165,6 +177,18 @@ class MainActivity : FragmentActivity() {
                     onConsumePendingInvite = { pendingInviteCodeState = null },
                     onConsumePendingDeepLink = { pendingDeepLinkState = null }
                 )
+                if (showThemes) {
+                    com.example.ui.screens.ThemePicker(settings.themePalette, settingsRepository::setThemePalette) {
+                        showThemes = false
+                    }
+                }
+                AnimatedVisibility(visible = welcome, exit = fadeOut(tween(190))) {
+                    Box(Modifier.fillMaxSize().background(com.example.ui.theme.LocalAppPalette.current.background)
+                        .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }
+                        .padding(24.dp), contentAlignment = Alignment.Center) {
+                        com.example.ui.components.WelcomePanel()
+                    }
+                }
             }
         }
     }
@@ -186,6 +210,7 @@ class MainActivity : FragmentActivity() {
 
 @Composable
 private fun AppContent(
+    onThemes: () -> Unit,
     repository: ContractRepository,
     settingsRepository: AppSettingsRepository,
     offlineCacheRepository: OfflineCacheRepository,
@@ -213,6 +238,7 @@ private fun AppContent(
     val user = currentUser
     if (user == null) {
         AuthScreen(
+            onThemes = onThemes,
             pendingInviteCode = pendingInviteCode,
             onAuthSuccess = { currentUser = Firebase.auth.currentUser }
         )
@@ -220,6 +246,7 @@ private fun AppContent(
         val uid = user.uid
         key(uid) {
             AuthenticatedNavHost(
+                onThemes = onThemes,
                 currentUserId = uid,
                 repository = repository,
                 settingsRepository = settingsRepository,
@@ -240,6 +267,7 @@ private fun AppContent(
 
 @Composable
 private fun AuthenticatedNavHost(
+    onThemes: () -> Unit,
     currentUserId: String,
     repository: ContractRepository,
     settingsRepository: AppSettingsRepository,
@@ -673,6 +701,7 @@ private fun AuthenticatedNavHost(
         ) {
             composable<ContractsHomeRoute> {
                 ContractsHomeScreen(
+                    onThemes = onThemes,
                     currentUserId = currentUserId,
                     uiState = homeUiState,
                     viewModel = contractsViewModel,

@@ -117,6 +117,9 @@ import com.example.ui.components.JoinContractDialog
 import com.example.ui.components.OfflineCacheBanner
 import com.example.ui.components.StatsRow
 import com.example.ui.components.TopBar
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
 import com.example.ui.components.UpcomingExpiryRemindersHomeCard
 import com.example.ui.theme.BorderLine
 import com.example.ui.theme.DashedBorder
@@ -155,6 +158,7 @@ fun ContractsHomeScreen(
     onOpenAuthenticityChecker: () -> Unit = {},
     onOpenIdentityVerification: () -> Unit,
     onOpenSettings: () -> Unit,
+    onThemes: () -> Unit,
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
@@ -183,6 +187,16 @@ fun ContractsHomeScreen(
             Scaffold(
                 containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets.safeDrawing,
+                topBar = {
+                    Box(Modifier.fillMaxWidth().windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                    ), contentAlignment = Alignment.Center) {
+                        Box(Modifier.widthIn(max = 1140.dp).fillMaxWidth()
+                            .padding(horizontal = if (isCompact) 16.dp else 28.dp)) {
+                            com.example.ui.components.BrandHeader(onThemes, onOpenSettings)
+                        }
+                    }
+                },
                 snackbarHost = {
                     SnackbarHost(hostState = snackbarHostState) { data ->
                         Snackbar(
@@ -247,7 +261,6 @@ fun ContractsHomeScreen(
                                 onReminderClick = onRequestReminders,
                                 onSecurityCenterClick = onOpenSecurityCenter,
                                 onIdentityVerificationClick = onOpenIdentityVerification,
-                                onSettingsClick = onOpenSettings,
                                 onSignOutClick = onSignOut
                             )
                         }

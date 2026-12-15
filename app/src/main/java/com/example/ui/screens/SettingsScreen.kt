@@ -30,7 +30,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -183,7 +185,7 @@ fun SettingsScreen(
                                 tint = palette.primary
                             )
                             Text(
-                                text = "الإعدادات والمظاهر",
+                                text = "الإعدادات",
                                 fontFamily = TajawalFontFamily,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 19.sp
@@ -206,6 +208,79 @@ fun SettingsScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    // 2. Happy Themes & Animated Backgrounds Card
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = palette.surface.copy(alpha = 0.96f),
+                            border = BorderStroke(1.dp, palette.cardBorder),
+                            shadowElevation = 2.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(palette.secondaryTint),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ColorLens,
+                                            contentDescription = null,
+                                            tint = palette.secondaryFg,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = "الثيمات والمظهر",
+                                            fontFamily = TajawalFontFamily,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 16.sp,
+                                            color = InkPrimary
+                                        )
+                                        Text(
+                                            text = "اختار لونك المفضّل، وهيتغيّر شكل التطبيق فورًا",
+                                            fontFamily = TajawalFontFamily,
+                                            fontSize = 12.sp,
+                                            color = InkMuted
+                                        )
+                                    }
+                                }
+
+                                ThemeGrid(settings.themePalette, onSelectTheme)
+
+                                HorizontalDivider(color = palette.cardBorder)
+
+                                SettingsSwitchRow(
+                                    icon = Icons.Rounded.Wallpaper,
+                                    title = "خلفيات متدرجة ومتحركة",
+                                    subtitle = "دوائر ألوان ناعمة تتحرك بانسجام في خلفية التطبيق",
+                                    checked = settings.animatedBackgroundEnabled,
+                                    onCheckedChange = onToggleAnimatedBackground,
+                                    testTag = "toggle_animated_bg"
+                                )
+
+                                SettingsSwitchRow(
+                                    icon = Icons.Rounded.Animation,
+                                    title = "تأثيرات وحركات مبهجة",
+                                    subtitle = "حركات ارتداد لطيفة على البطاقات والأزرار والرسوم التفاعلية",
+                                    checked = settings.animationsEnabled,
+                                    onCheckedChange = onToggleAnimations,
+                                    testTag = "toggle_animations"
+                                )
+                            }
+                        }
+                    }
+
                     // 1. Account & Verification Status Card
                     item {
                         Surface(
@@ -332,157 +407,6 @@ fun SettingsScreen(
                                         color = palette.primary
                                     )
                                 }
-                            }
-                        }
-                    }
-
-                    // 2. Happy Themes & Animated Backgrounds Card
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = palette.surface.copy(alpha = 0.96f),
-                            border = BorderStroke(1.dp, palette.cardBorder),
-                            shadowElevation = 2.dp,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(palette.secondaryTint),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.ColorLens,
-                                            contentDescription = null,
-                                            tint = palette.secondaryFg,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                    Column {
-                                        Text(
-                                            text = "المظهر والألوان المبهجة",
-                                            fontFamily = TajawalFontFamily,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 16.sp,
-                                            color = InkPrimary
-                                        )
-                                        Text(
-                                            text = "اختر لوحة الألوان المفضلة لتتلوّن بها الواجهة والخلفيات",
-                                            fontFamily = TajawalFontFamily,
-                                            fontSize = 12.sp,
-                                            color = InkMuted
-                                        )
-                                    }
-                                }
-
-                                AnimatedContent(
-                                    targetState = settings.themePalette,
-                                    transitionSpec = {
-                                        (fadeIn(tween(240)) + scaleIn(initialScale = 0.96f)) togetherWith fadeOut(tween(180))
-                                    },
-                                    label = "active_theme_preview"
-                                ) { activeTheme ->
-                                    Surface(
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = Color.Transparent,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(
-                                                Brush.linearGradient(
-                                                    colors = listOf(
-                                                        palette.previewGradientStart,
-                                                        palette.previewGradientEnd
-                                                    )
-                                                )
-                                            )
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.AutoAwesome,
-                                                    contentDescription = null,
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                                Column {
-                                                    Text(
-                                                        text = "المظهر النشط: ${activeTheme.displayName}",
-                                                        fontFamily = TajawalFontFamily,
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                        fontSize = 13.sp,
-                                                        color = Color.White
-                                                    )
-                                                    Text(
-                                                        text = activeTheme.tagline,
-                                                        fontFamily = TajawalFontFamily,
-                                                        fontSize = 11.sp,
-                                                        color = Color.White.copy(alpha = 0.9f)
-                                                    )
-                                                }
-                                            }
-                                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                listOf(palette.orbOne, palette.orbTwo, palette.orbThree).forEach { orb ->
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(12.dp)
-                                                            .clip(CircleShape)
-                                                            .background(orb)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                LazyRow(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    contentPadding = PaddingValues(vertical = 4.dp)
-                                ) {
-                                    items(AppThemePalette.entries, key = { it.name }) { itemPalette ->
-                                        ThemeSwatchCard(
-                                            themePalette = itemPalette,
-                                            selected = settings.themePalette == itemPalette,
-                                            onClick = { onSelectTheme(itemPalette) }
-                                        )
-                                    }
-                                }
-
-                                HorizontalDivider(color = palette.cardBorder)
-
-                                SettingsSwitchRow(
-                                    icon = Icons.Rounded.Wallpaper,
-                                    title = "خلفيات متدرجة ومتحركة",
-                                    subtitle = "دوائر ألوان ناعمة تتحرك بانسجام في خلفية التطبيق",
-                                    checked = settings.animatedBackgroundEnabled,
-                                    onCheckedChange = onToggleAnimatedBackground,
-                                    testTag = "toggle_animated_bg"
-                                )
-
-                                SettingsSwitchRow(
-                                    icon = Icons.Rounded.Animation,
-                                    title = "تأثيرات وحركات مبهجة",
-                                    subtitle = "حركات ارتداد لطيفة على البطاقات والأزرار والرسوم التفاعلية",
-                                    checked = settings.animationsEnabled,
-                                    onCheckedChange = onToggleAnimations,
-                                    testTag = "toggle_animations"
-                                )
                             }
                         }
                     }
@@ -970,16 +894,59 @@ fun SettingsScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ThemePicker(active: AppThemePalette, select: (AppThemePalette) -> Unit, close: () -> Unit) {
+    val p = LocalAppPalette.current
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = close, containerColor = p.surface,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            item {
+                Text("الثيمات", fontFamily = TajawalFontFamily, fontWeight = FontWeight.Bold,
+                    fontSize = 23.sp, color = InkPrimary)
+                Text("اللون الحالي · ${active.displayName}", color = p.primaryDark, fontFamily = TajawalFontFamily)
+            }
+            item { ThemeGrid(active, select) }
+            item {
+                androidx.compose.material3.Button(onClick = close, modifier = Modifier.fillMaxWidth(),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = p.primaryDark)) {
+                    Text("تم", color = Color.White, fontFamily = TajawalFontFamily)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeGrid(active: AppThemePalette, select: (AppThemePalette) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth >= 450.dp) 3 else if (maxWidth >= 240.dp) 2 else 1
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            AppThemePalette.entries.chunked(columns).forEach { group ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    group.forEach { option ->
+                        ThemeSwatchCard(option, option == active, Modifier.weight(1f)) { select(option) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun ThemeSwatchCard(
     themePalette: AppThemePalette,
     selected: Boolean,
+    modifier: Modifier,
     onClick: () -> Unit
 ) {
     val colors = paletteColorsFor(themePalette)
     val animationsEnabled = LocalAnimationsEnabled.current
     val scale by animateFloatAsState(
-        targetValue = if (animationsEnabled && selected) 1.03f else 1f,
+        targetValue = if (animationsEnabled && selected) 1.01f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
         label = "swatch_scale"
     )
@@ -992,8 +959,8 @@ private fun ThemeSwatchCard(
             color = if (selected) colors.primary else colors.cardBorder
         ),
         shadowElevation = if (selected) 4.dp else 1.dp,
-        modifier = Modifier
-            .width(154.dp)
+        modifier = modifier
+            .semantics { this.selected = selected }
             .scale(scale)
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
@@ -1006,7 +973,7 @@ private fun ThemeSwatchCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp)
+                    .height(42.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(
                         Brush.linearGradient(
@@ -1061,32 +1028,8 @@ private fun ThemeSwatchCard(
                 }
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
-                    contentDescription = null,
-                    tint = colors.primary,
-                    modifier = Modifier.size(14.dp)
-                )
-                Text(
-                    text = themePalette.displayName,
-                    fontFamily = TajawalFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    color = InkPrimary,
-                    maxLines = 1
-                )
-            }
-            Text(
-                text = themePalette.tagline,
-                fontFamily = TajawalFontFamily,
-                fontSize = 11.sp,
-                color = InkMuted,
-                maxLines = 1
-            )
+            Text(themePalette.displayName, color = InkPrimary, fontFamily = TajawalFontFamily,
+                fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 19.sp)
         }
     }
 }

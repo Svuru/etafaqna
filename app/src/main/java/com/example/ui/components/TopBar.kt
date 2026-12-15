@@ -39,6 +39,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -68,72 +73,67 @@ fun BrandLogo(
     onClick: (() -> Unit)? = null
 ) {
     val palette = LocalAppPalette.current
-    val rowModifier = if (onClick != null) {
-        modifier
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp, horizontal = 2.dp)
-    } else {
-        modifier
-    }
+    Icon(
+        painter = painterResource(R.drawable.etafaqna_wordmark),
+        contentDescription = stringResource(R.string.app_name),
+        tint = palette.primaryDark,
+        modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .height(markSize + (fontSize / 3).dp).aspectRatio(1645f / 792f)
+    )
+}
 
-    Row(
-        modifier = rowModifier,
+@Composable
+fun BrandHeader(onThemes: () -> Unit, onSettings: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(markSize)
-                .clip(
-                    RoundedCornerShape(
-                        topStart = 12.dp,
-                        topEnd = 12.dp,
-                        bottomStart = 12.dp,
-                        bottomEnd = 4.dp
-                    )
-                )
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(palette.primary, palette.primaryDot)
-                    )
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = stringResource(R.string.brand_mark_letter),
-                color = Color.White,
-                fontFamily = TajawalFontFamily,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = (fontSize * 0.92f).sp,
-                lineHeight = (fontSize * 0.92f).sp
-            )
-        }
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.weight(1f)) { BrandLogo(markSize = 39.dp) }
+        HeaderAction("الثيمات", Icons.Rounded.Palette, "themes_button", onThemes)
+        if (onSettings != null) HeaderAction("الإعدادات", Icons.Rounded.Settings, "settings_button", onSettings)
+    }
+}
 
-        Text(
-            text = buildAnnotatedString {
-                withStyle(
-                    SpanStyle(
-                        color = InkPrimary,
-                        fontFamily = TajawalFontFamily,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = fontSize.sp
-                    )
-                ) {
-                    append(stringResource(R.string.app_name))
-                }
-                withStyle(
-                    SpanStyle(
-                        color = palette.secondary,
-                        fontFamily = TajawalFontFamily,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = fontSize.sp
-                    )
-                ) {
-                    append(stringResource(R.string.brand_dot))
-                }
+@Composable
+private fun HeaderAction(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
+                         tag: String, action: () -> Unit) {
+    val p = LocalAppPalette.current
+    Surface(onClick = action, shape = RoundedCornerShape(16.dp),
+        color = if (tag == "themes_button") p.primaryTint else p.surface,
+        border = BorderStroke(1.dp, p.cardBorder),
+        modifier = Modifier.testTag(tag)) {
+        Column(Modifier.widthIn(min = 70.dp, max = 96.dp).padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, null, tint = p.primaryDark, modifier = Modifier.size(20.dp))
+            Text(title, fontFamily = TajawalFontFamily, fontWeight = FontWeight.Bold,
+                fontSize = 13.sp, lineHeight = 19.sp, color = p.primaryDark)
+        }
+    }
+}
+
+@Composable
+fun WelcomePanel() {
+    val p = LocalAppPalette.current
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
+        .background(Brush.linearGradient(listOf(Color(0xFF102B2D), p.primaryDark)))) {
+        androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+            val center = androidx.compose.ui.geometry.Offset(size.width * .94f, size.height * .08f)
+            repeat(6) { i ->
+                drawCircle(Color.White.copy(alpha = .085f), size.height * (.32f + i * .12f),
+                    center, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
             }
-        )
+            drawCircle(Color(0xFFEAC991), 4.dp.toPx(),
+                androidx.compose.ui.geometry.Offset(size.width * .14f, size.height * .72f))
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(painterResource(R.drawable.etafaqna_wordmark), stringResource(R.string.app_name),
+                tint = Color(0xFFFFF8E9), modifier = Modifier.height(84.dp).aspectRatio(1645f / 792f))
+            Box(Modifier.size(42.dp, 2.dp).background(Color(0xFFEAC991), CircleShape))
+            Text("عقودك ومستنداتك في مكان واحد", color = Color.White,
+                fontFamily = TajawalFontFamily, fontSize = 16.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
     }
 }
 
@@ -147,7 +147,6 @@ fun TopBar(
     onReminderClick: () -> Unit,
     onIdentityVerificationClick: () -> Unit,
     onSecurityCenterClick: () -> Unit = {},
-    onSettingsClick: () -> Unit,
     onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -165,21 +164,10 @@ fun TopBar(
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            BrandLogo(
-                markSize = if (showSyncLabel) 34.dp else 30.dp,
-                fontSize = if (showSyncLabel) 23 else 20
-            )
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
                 if (showSyncLabel) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -314,27 +302,6 @@ fun TopBar(
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = palette.tertiaryTint,
-                    border = BorderStroke(1.dp, palette.tertiary.copy(alpha = 0.3f))
-                ) {
-                    IconButton(
-                        onClick = onSettingsClick,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .minimumInteractiveComponentSize()
-                            .testTag("settings_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = "الإعدادات والمظاهر",
-                            tint = palette.tertiaryFg,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
                     color = palette.surface.copy(alpha = 0.92f),
                     border = BorderStroke(1.dp, BorderLine)
                 ) {
@@ -353,7 +320,6 @@ fun TopBar(
                         )
                     }
                 }
-            }
         }
         HorizontalDivider(color = InkPrimary.copy(alpha = 0.07f), thickness = 1.dp)
         if (BuildConfig.IS_STAGING_BUILD) {
@@ -367,7 +333,7 @@ fun TopBar(
                     .testTag("staging_build_banner")
             ) {
                 Text(
-                    text = "نسخة اختبار معزولة — Staging (${BuildConfig.APPLICATION_ID})",
+                    text = "نسخة تجريبية  •  بيانات منفصلة عن التطبيق الأساسي",
                     fontFamily = TajawalFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp,

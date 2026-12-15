@@ -2,14 +2,14 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val PaperBackground = Color(0xFFF6F7F2)
+val PaperBackground = Color(0xFFF5F7F3)
 val CardWhite = Color(0xFFFFFFFF)
 val SoftSurface = Color(0xFFF0F1EB)
 val FilterTrackBg = Color(0xFFEBECE6)
 val FieldBg = Color(0xFFFDFDFB)
 
 val InkPrimary = Color(0xFF20221F)
-val InkMuted = Color(0xFF777A73)
+val InkMuted = Color(0xFF606961)
 val InkDetails = Color(0xFF64675F)
 val InkSubtle = Color(0xFF96998F)
 val InkPlaceholder = Color(0xFFB0B2AA)
@@ -18,8 +18,8 @@ val BorderLine = Color(0xFFE9EAE4)
 val CardBorder = Color(0xFFEDEEE8)
 val DashedBorder = Color(0xFFDEDFD7)
 
-val GreenPrimary = Color(0xFF597B54)
-val GreenDark = Color(0xFF3F6240)
+val GreenPrimary = Color(0xFF206454)
+val GreenDark = Color(0xFF114C41)
 val GreenDot = Color(0xFF76A56C)
 val GreenTintBg = Color(0xFFE8F1E2)
 val GreenTintBadge = Color(0xFFE9F2E4)

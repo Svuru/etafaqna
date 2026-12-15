@@ -72,6 +72,7 @@ import com.example.ui.theme.TajawalFontFamily
 @Composable
 fun AuthScreen(
     pendingInviteCode: String? = null,
+    onThemes: () -> Unit,
     onAuthSuccess: () -> Unit
 ) {
     val context = LocalContext.current
@@ -113,10 +114,15 @@ fun AuthScreen(
             ) {
                 Column(
                     modifier = Modifier.widthIn(max = 520.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     horizontalAlignment = Alignment.Start
                 ) {
-                    BrandLogo(markSize = 40.dp, fontSize = 26)
+                    com.example.ui.components.WelcomePanel()
+                    androidx.compose.material3.TextButton(onClick = onThemes,
+                        modifier = Modifier.align(Alignment.CenterHorizontally).testTag("auth_themes")) {
+                        Text("الثيمات والألوان", color = palette.primaryDark, fontFamily = TajawalFontFamily,
+                            fontWeight = FontWeight.Bold)
+                    }
 
                     if (BuildConfig.IS_STAGING_BUILD) {
                         Surface(
@@ -128,7 +134,7 @@ fun AuthScreen(
                                 .testTag("auth_staging_banner")
                         ) {
                             Text(
-                                text = "نسخة اختبار معزولة (Staging Test Build) — ${BuildConfig.APPLICATION_ID}",
+                                text = "نسخة تجريبية  •  استخدم بيانات اختبار فقط",
                                 fontFamily = TajawalFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
@@ -205,21 +211,6 @@ fun AuthScreen(
                                 lineHeight = 22.sp
                             )
 
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                AuthFeatureItem(
-                                    icon = Icons.Outlined.Description,
-                                    text = stringResource(R.string.auth_feature_1)
-                                )
-                                AuthFeatureItem(
-                                    icon = Icons.Outlined.CameraAlt,
-                                    text = stringResource(R.string.auth_feature_2)
-                                )
-                                AuthFeatureItem(
-                                    icon = Icons.Outlined.VerifiedUser,
-                                    text = stringResource(R.string.auth_feature_3)
-                                )
-                            }
-
                             Spacer(modifier = Modifier.height(4.dp))
 
                             Button(
@@ -246,7 +237,7 @@ fun AuthScreen(
                                 enabled = !isSigningIn && !isCheckingAuto,
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.primary,
+                                    containerColor = palette.primaryDark,
                                     contentColor = Color.White
                                 ),
                                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
@@ -282,6 +273,21 @@ fun AuthScreen(
                                         fontSize = 15.sp
                                     )
                                 }
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                AuthFeatureItem(
+                                    icon = Icons.Outlined.Description,
+                                    text = stringResource(R.string.auth_feature_1)
+                                )
+                                AuthFeatureItem(
+                                    icon = Icons.Outlined.CameraAlt,
+                                    text = stringResource(R.string.auth_feature_2)
+                                )
+                                AuthFeatureItem(
+                                    icon = Icons.Outlined.VerifiedUser,
+                                    text = stringResource(R.string.auth_feature_3)
+                                )
                             }
 
                             errorMessage?.let { msg ->

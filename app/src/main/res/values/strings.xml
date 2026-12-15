@@ -76,8 +76,8 @@
     <string name="disclaimer_body">«اتفقنا» أرشيف موثق لتنظيم العقود والكمبيالات وسجلات الموافقة، ولا يُغني عن التوثيق القانوني الرسمي أو الاستشارة المختصة.</string>
     <string name="footer_tagline">خلي الأمور واضحة وموثقة.</string>
 
-    <string name="auth_title">أهلاً بك في أرشيف اتفقنا</string>
-    <string name="auth_subtitle">سجّل دخولك بحساب Google لإثبات هوية الأطراف، توقيع العقود رقميًا، وحفظ مستنداتك في سحابة آمنة.</string>
+    <string name="auth_title">أهلًا بيك في اتفقنا</string>
+    <string name="auth_subtitle">سجّل دخولك علشان تتابع عقودك ودعواتك من مكان واحد.</string>
     <string name="auth_sign_in_google">تسجيل الدخول بحساب Google</string>
     <string name="auth_feature_1">دعوات سرية لإثبات موافقة وتوقيع جميع الأطراف</string>
     <string name="auth_feature_2">تصوير المستندات والكمبيالات وبصمة SHA-256 ضد التلاعب</string>
