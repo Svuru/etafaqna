@@ -25,6 +25,14 @@ import org.robolectric.annotation.Config
 class InteriorUiTest {
     @get:Rule val ui = createComposeRule()
 
+    @Test fun stagingPrivacyOpensAndClosesWithoutSigningIn() {
+        ui.setContent { EtafaqnaTheme { com.example.ui.screens.StagingPrivacyInfo() } }
+        ui.onNodeWithTag("staging_privacy").performClick()
+        ui.onNodeWithText("قبل ما تبدأ التجربة").assertIsDisplayed()
+        ui.onNodeWithTag("close_staging_privacy").performClick()
+        ui.onNodeWithTag("close_staging_privacy").assertDoesNotExist()
+    }
+
     @Test fun mottoAndNewAgreementAreAccessibleOnNarrowPhones() {
         var opened = false
         ui.setContent {

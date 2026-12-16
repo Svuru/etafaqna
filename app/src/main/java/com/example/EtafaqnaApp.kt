@@ -52,7 +52,7 @@ class EtafaqnaApp : Application() {
     }
 
     val appSettingsRepository: AppSettingsRepository by lazy {
-        AppSettingsRepository(this)
+        AppSettingsRepository(this, pdfCloudEnabled = !BuildConfig.IS_STAGING_BUILD)
     }
 
     val encryptedPdfSyncManager: EncryptedPdfSyncManager by lazy {

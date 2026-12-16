@@ -248,6 +248,9 @@ fun SettingsScreen(
                         }
                     }
 
+                    if (com.example.BuildConfig.IS_STAGING_BUILD) {
+                        item { StagingPrivacyInfo() }
+                    }
                     // 1. Account & Verification Status Card
                     item {
                         Surface(
@@ -683,7 +686,10 @@ fun SettingsScreen(
                                 SettingsSwitchRow(
                                     icon = Icons.Rounded.CloudSync,
                                     title = "المزامنة التلقائية لملفات PDF المشفّرة",
-                                    subtitle = "تشفير مستندات PDF محليًا بـ AES-256-GCM قبل رفعها ومزامنتها تلقائيًا مع Firebase Storage",
+                                    enabled = !com.example.BuildConfig.IS_STAGING_BUILD,
+                                    subtitle = if (com.example.BuildConfig.IS_STAGING_BUILD)
+                                        "الرفع السحابي متوقف في التجربة المجانية. يمكنك تصدير ملفات PDF محليًا."
+                                    else "تشفير مستندات PDF محليًا بـ AES-256-GCM قبل رفعها ومزامنتها تلقائيًا مع Firebase Storage",
                                     checked = settings.autoSyncEncryptedPdfToStorage,
                                     onCheckedChange = onToggleAutoSyncEncryptedPdf,
                                     testTag = "toggle_auto_sync_encrypted_pdf"

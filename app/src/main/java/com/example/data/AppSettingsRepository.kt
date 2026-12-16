@@ -39,7 +39,10 @@ data class AppSettings(
     val lastEncryptedPdfSyncAtMs: Long = 0L
 )
 
-class AppSettingsRepository(context: Context) {
+class AppSettingsRepository(
+    context: Context,
+    private val pdfCloudEnabled: Boolean = true
+) {
     private val prefs = context.applicationContext.getSharedPreferences(
         "etafaqna_app_settings",
         Context.MODE_PRIVATE
@@ -62,7 +65,7 @@ class AppSettingsRepository(context: Context) {
             biometricLockOnBackground = prefs.getBoolean(KEY_BIOMETRIC_BG_LOCK, true),
             biometricProtectPrivateDocs = prefs.getBoolean(KEY_BIOMETRIC_PRIVATE_DOCS, true),
             biometricProtectSharedSpaces = prefs.getBoolean(KEY_BIOMETRIC_SHARED_SPACES, true),
-            autoSyncEncryptedPdfToStorage = prefs.getBoolean(KEY_AUTO_SYNC_ENCRYPTED_PDF, false),
+            autoSyncEncryptedPdfToStorage = pdfCloudEnabled && prefs.getBoolean(KEY_AUTO_SYNC_ENCRYPTED_PDF, false),
             lastEncryptedPdfSyncAtMs = prefs.getLong(KEY_LAST_ENCRYPTED_PDF_SYNC_AT, 0L)
         )
     }
@@ -119,6 +122,7 @@ class AppSettingsRepository(context: Context) {
     }
 
     fun setAutoSyncEncryptedPdfToStorage(enabled: Boolean) {
+        if (enabled && !pdfCloudEnabled) return
         prefs.edit().putBoolean(KEY_AUTO_SYNC_ENCRYPTED_PDF, enabled).apply()
         _settings.update { it.copy(autoSyncEncryptedPdfToStorage = enabled) }
     }

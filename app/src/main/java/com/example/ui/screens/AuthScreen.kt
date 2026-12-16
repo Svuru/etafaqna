@@ -144,6 +144,8 @@ fun AuthScreen(
                         }
                     }
 
+                    if (BuildConfig.IS_STAGING_BUILD) StagingPrivacyInfo()
+
                     if (!pendingInviteCode.isNullOrBlank()) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),

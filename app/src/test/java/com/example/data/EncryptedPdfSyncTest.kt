@@ -36,6 +36,16 @@ class EncryptedPdfSyncTest {
     }
 
     @Test
+    fun freeStagingIgnoresExistingUploadPreferenceAndRejectsEnabling() {
+        AppSettingsRepository(context).setAutoSyncEncryptedPdfToStorage(true)
+        val isolated = AppSettingsRepository(context, pdfCloudEnabled = false)
+        assertFalse(isolated.settings.value.autoSyncEncryptedPdfToStorage)
+        isolated.setAutoSyncEncryptedPdfToStorage(true)
+        assertFalse(isolated.settings.value.autoSyncEncryptedPdfToStorage)
+        assertTrue(AppSettingsRepository(context).settings.value.autoSyncEncryptedPdfToStorage)
+    }
+
+    @Test
     fun appSettingsRepository_persistsAutoSyncEncryptedPdfToggle() {
         val repo1 = AppSettingsRepository(context)
         assertFalse(repo1.settings.value.autoSyncEncryptedPdfToStorage)
