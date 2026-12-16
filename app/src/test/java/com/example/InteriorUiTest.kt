@@ -25,6 +25,15 @@ import org.robolectric.annotation.Config
 class InteriorUiTest {
     @get:Rule val ui = createComposeRule()
 
+    @Test fun stagingDeletionRequiresExplicitMailActionAndCanBeCancelled() {
+        ui.setContent { EtafaqnaTheme { com.example.ui.screens.StagingPrivacyInfo() } }
+        ui.onNodeWithTag("request_deletion").performClick()
+        ui.onNodeWithText("miro@outlook.ie").assertExists()
+        ui.onNodeWithTag("compose_deletion").assertIsEnabled()
+        ui.onNodeWithTag("cancel_deletion").performClick()
+        ui.onNodeWithTag("compose_deletion").assertDoesNotExist()
+    }
+
     @Test fun stagingPrivacyOpensAndClosesWithoutSigningIn() {
         ui.setContent { EtafaqnaTheme { com.example.ui.screens.StagingPrivacyInfo() } }
         ui.onNodeWithTag("staging_privacy").performClick()

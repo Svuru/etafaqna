@@ -1,3 +1,4 @@
+import { stagingPrivacyPage } from "./privacy.js";
 import { createSecureIdHandler } from "./handler.js";
 import { createFirestoreRestStore, createMemorySecureIdBackendStore } from "./firestoreStore.js";
 
@@ -29,6 +30,8 @@ function resolveStore(env) {
 export default {
   async fetch(request, env = {}) {
     const url = new URL(request.url);
+    const page = stagingPrivacyPage(request, env);
+    if (page) return page;
     const store = resolveStore(env);
     if (!store) {
       if (request.method.toUpperCase() === "GET" && url.pathname === "/health") {
