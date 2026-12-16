@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.InteriorBar
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -73,8 +74,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -155,43 +154,11 @@ fun SettingsScreen(
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing,
             topBar = {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        titleContentColor = InkPrimary
-                    ),
-                    navigationIcon = {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("settings_back_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "رجوع",
-                                tint = InkPrimary
-                            )
-                        }
-                    },
-                    title = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Palette,
-                                contentDescription = null,
-                                tint = palette.primary
-                            )
-                            Text(
-                                text = "الإعدادات",
-                                fontFamily = TajawalFontFamily,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 19.sp
-                            )
-                        }
-                    }
+                InteriorBar(
+                    title = "الإعدادات",
+                    subtitle = "اتفقنا  ·  تفضيلاتك",
+                    backTag = "settings_back_button",
+                    onBack = onBack
                 )
             }
         ) { innerPadding ->
@@ -214,7 +181,7 @@ fun SettingsScreen(
                             shape = RoundedCornerShape(18.dp),
                             color = palette.surface.copy(alpha = 0.96f),
                             border = BorderStroke(1.dp, palette.cardBorder),
-                            shadowElevation = 2.dp,
+                            shadowElevation = 1.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -287,7 +254,7 @@ fun SettingsScreen(
                             shape = RoundedCornerShape(18.dp),
                             color = palette.surface.copy(alpha = 0.96f),
                             border = BorderStroke(1.dp, palette.cardBorder),
-                            shadowElevation = 2.dp,
+                            shadowElevation = 1.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -418,7 +385,7 @@ fun SettingsScreen(
                             shape = RoundedCornerShape(18.dp),
                             color = palette.surface.copy(alpha = 0.96f),
                             border = BorderStroke(1.dp, palette.cardBorder),
-                            shadowElevation = 2.dp,
+                            shadowElevation = 1.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -567,7 +534,7 @@ fun SettingsScreen(
                             shape = RoundedCornerShape(18.dp),
                             color = palette.surface.copy(alpha = 0.96f),
                             border = BorderStroke(1.dp, palette.cardBorder),
-                            shadowElevation = 2.dp,
+                            shadowElevation = 1.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -952,7 +919,7 @@ private fun ThemeSwatchCard(
     )
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = colors.background,
         border = BorderStroke(
             width = if (selected) 2.2.dp else 1.dp,

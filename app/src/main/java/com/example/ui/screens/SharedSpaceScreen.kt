@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.InteriorBar
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -88,8 +89,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -364,35 +363,11 @@ fun SharedSpaceScreen(
                 }
             },
             topBar = {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        titleContentColor = InkPrimary
-                    ),
-                    navigationIcon = {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("space_back_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "رجوع",
-                                tint = InkPrimary
-                            )
-                        }
-                    },
-                    title = {
-                        Text(
-                            text = space?.title ?: "المساحة المشتركة",
-                            fontFamily = TajawalFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                InteriorBar(
+                    title = space?.title?.takeIf { it.isNotBlank() } ?: "المساحة المشتركة",
+                    subtitle = "مساحة مشتركة",
+                    backTag = "space_back_button",
+                    onBack = onBack
                 )
             }
         ) { innerPadding ->
@@ -430,7 +405,7 @@ fun SharedSpaceScreen(
                             shape = RoundedCornerShape(18.dp),
                             color = palette.surface.copy(alpha = 0.96f),
                             border = BorderStroke(1.dp, palette.cardBorder),
-                            shadowElevation = 2.dp,
+                            shadowElevation = 1.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -979,7 +954,7 @@ fun SharedSpaceScreen(
                                 SharedSpaceTab.DOCUMENTS -> {
                                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                         Surface(
-                                            shape = RoundedCornerShape(16.dp),
+                                            shape = RoundedCornerShape(20.dp),
                                             color = palette.surface.copy(alpha = 0.96f),
                                             border = BorderStroke(1.dp, palette.cardBorder),
                                             modifier = Modifier.fillMaxWidth()
@@ -1591,7 +1566,7 @@ private fun PrivateDocumentsLockedCard(
 ) {
     val palette = LocalAppPalette.current
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = palette.surface.copy(alpha = 0.97f),
         border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.35f)),
         modifier = Modifier.fillMaxWidth()
@@ -1672,7 +1647,7 @@ private fun PaymentReminderMonitorCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = palette.surface.copy(alpha = 0.96f),
         border = BorderStroke(1.dp, palette.cardBorder),
         modifier = Modifier
@@ -1838,7 +1813,7 @@ private fun PaymentMemoCard(
         shape = RoundedCornerShape(15.dp),
         color = palette.surface.copy(alpha = 0.96f),
         border = BorderStroke(1.dp, if (isPaid) palette.primary.copy(alpha = 0.25f) else palette.cardBorder),
-        shadowElevation = 2.dp,
+        shadowElevation = 1.dp,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("payment_memo_${memo.id}")
@@ -2240,7 +2215,7 @@ internal fun SharedSpaceActivityLogSection(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Space activity is reported by clients, even though entries are immutable.
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(20.dp),
             color = palette.primaryTint.copy(alpha = 0.85f),
             border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.28f)),
             modifier = Modifier

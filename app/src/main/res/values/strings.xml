@@ -4,12 +4,10 @@
     <string name="brand_dot">.</string>
     <string name="local_storage_label">أرشيف موثق ومزامن</string>
     <string name="enable_reminders">تفعيل التنبيهات</string>
-    <string name="hero_eyebrow">خليكوا على نفس الصفحة</string>
-    <string name="hero_title_line_1">الاتفاق الواضح</string>
-    <string name="hero_title_line_2_prefix">يريّح </string>
-    <string name="hero_title_line_2_accent">الكل.</string>
-    <string name="hero_subtitle">سجّلوا العقود والكمبيالات، ادعوا الطرف الآخر للتوقيع الرقمي، وصوّروا المستندات في أرشيف زمني موثق.</string>
-    <string name="hero_cta">سجّل عقد أو اتفاق</string>
+    <string name="hero_eyebrow">عقودي واتفاقاتي</string>
+    <string name="hero_motto">الثقة تبدأ باتفاق واضح</string>
+    <string name="hero_subtitle">اكتب البنود، وراجعها مع الطرف الآخر قبل التوقيع.</string>
+    <string name="hero_cta">إنشاء اتفاق جديد</string>
     <string name="join_contract_cta">انضمام بكود دعوة</string>
     <string name="hero_art_badge">متفقين!</string>
 

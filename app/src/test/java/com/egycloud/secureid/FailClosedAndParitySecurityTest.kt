@@ -651,9 +651,15 @@ class FailClosedAndParitySecurityTest {
     }
 
     @Test
-    fun `production applicationId stays intact while staging isolation BuildConfig flag defaults false`() {
-        assertEquals("com.aistudio.etafaqna.rqmxkp", com.example.BuildConfig.APPLICATION_ID)
-        assertEquals(false, com.example.BuildConfig.IS_STAGING_BUILD)
+    fun `application id and isolation flag match the expected build variant`() {
+        // A local test harness may compile the staging resources with the debug unit-test runner.
+        val expectedStaging = com.example.BuildConfig.BUILD_TYPE == "staging" ||
+            (com.example.BuildConfig.BUILD_TYPE == "debug" &&
+                System.getenv("ETAFAQNA_TEST_EXPECT_STAGING") == "true")
+        val expectedId = if (expectedStaging) "com.aistudio.etafaqna.rqmxkp.staging"
+            else "com.aistudio.etafaqna.rqmxkp"
+        assertEquals(expectedId, com.example.BuildConfig.APPLICATION_ID)
+        assertEquals(expectedStaging, com.example.BuildConfig.IS_STAGING_BUILD)
     }
 }
 

@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.example.ui.theme.LocalAppPalette
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -72,10 +73,6 @@ import com.example.ui.ContractFormState
 import com.example.ui.theme.BorderLine
 import com.example.ui.theme.CardWhite
 import com.example.ui.theme.FieldBg
-import com.example.ui.theme.GreenDark
-import com.example.ui.theme.GreenFormTint
-import com.example.ui.theme.GreenPrimary
-import com.example.ui.theme.GreenTintBadge
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkPlaceholder
 import com.example.ui.theme.InkPrimary
@@ -125,7 +122,7 @@ fun ContractFormContent(
         unfocusedBorderColor = Color(0xFFE8E9E2),
         focusedTextColor = InkPrimary,
         unfocusedTextColor = InkPrimary,
-        cursorColor = GreenPrimary
+        cursorColor = LocalAppPalette.current.primaryDark
     )
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -135,24 +132,24 @@ fun ContractFormContent(
         ) {
             Box(
                 modifier = Modifier
-                    .size(41.dp)
+                    .size(48.dp)
                     .clip(RoundedCornerShape(13.dp))
-                    .background(GreenFormTint),
+                    .background(LocalAppPalette.current.softSurface),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.AutoAwesome,
                     contentDescription = null,
-                    tint = GreenPrimary,
+                    tint = LocalAppPalette.current.primaryDark,
                     modifier = Modifier.size(20.dp)
                 )
             }
             Column {
                 Text(
-                    text = stringResource(R.string.form_eyebrow),
+                    text = if (formState.isEditing) "تفاصيل الاتفاق" else stringResource(R.string.form_eyebrow),
                     fontFamily = TajawalFontFamily,
-                    fontSize = 11.sp,
-                    color = InkSubtle
+                    fontSize = 13.sp,
+                    color = LocalAppPalette.current.primaryDark
                 )
                 Text(
                     text = if (formState.isEditing) {
@@ -162,7 +159,7 @@ fun ContractFormContent(
                     },
                     fontFamily = TajawalFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 21.sp,
+                    fontSize = 23.sp,
                     color = InkPrimary
                 )
             }
@@ -172,8 +169,8 @@ fun ContractFormContent(
             Spacer(modifier = Modifier.height(10.dp))
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = GreenTintBadge,
-                border = BorderStroke(1.dp, GreenPrimary.copy(alpha = 0.25f)),
+                color = LocalAppPalette.current.primaryTint,
+                border = BorderStroke(1.dp, LocalAppPalette.current.primaryDark.copy(alpha = 0.25f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -184,7 +181,7 @@ fun ContractFormContent(
                     Icon(
                         imageVector = Icons.Rounded.Groups,
                         contentDescription = null,
-                        tint = GreenDark,
+                        tint = LocalAppPalette.current.primaryDark,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
@@ -192,7 +189,7 @@ fun ContractFormContent(
                         fontFamily = TajawalFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
-                        color = GreenDark
+                        color = LocalAppPalette.current.primaryDark
                     )
                 }
             }
@@ -211,8 +208,8 @@ fun ContractFormContent(
             Spacer(modifier = Modifier.height(12.dp))
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = GreenFormTint,
-                border = BorderStroke(1.dp, GreenPrimary.copy(alpha = 0.28f)),
+                color = LocalAppPalette.current.softSurface,
+                border = BorderStroke(1.dp, LocalAppPalette.current.primaryDark.copy(alpha = 0.28f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
@@ -231,20 +228,20 @@ fun ContractFormContent(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(GreenTintBadge),
+                            .background(LocalAppPalette.current.primaryTint),
                         contentAlignment = Alignment.Center
                     ) {
                         if (isExtractingOcr) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
-                                color = GreenPrimary,
+                                color = LocalAppPalette.current.primaryDark,
                                 strokeWidth = 2.dp
                             )
                         } else {
                             Icon(
                                 imageVector = Icons.Rounded.DocumentScanner,
                                 contentDescription = null,
-                                tint = GreenPrimary,
+                                tint = LocalAppPalette.current.primaryDark,
                                 modifier = Modifier.size(19.dp)
                             )
                         }
@@ -259,7 +256,7 @@ fun ContractFormContent(
                             fontFamily = TajawalFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
-                            color = GreenDark
+                            color = LocalAppPalette.current.primaryDark
                         )
                         Text(
                             text = "التقط أو اختر صورة العقد لاستخراج الاسم والتاريخ والمبلغ والبنود تلقائيًا",
@@ -275,7 +272,7 @@ fun ContractFormContent(
                 Spacer(modifier = Modifier.height(8.dp))
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = GreenTintBadge,
+                    color = LocalAppPalette.current.primaryTint,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("form_ocr_autofill_summary")
@@ -288,7 +285,7 @@ fun ContractFormContent(
                         Icon(
                             imageVector = Icons.Rounded.CheckCircle,
                             contentDescription = null,
-                            tint = GreenDark,
+                            tint = LocalAppPalette.current.primaryDark,
                             modifier = Modifier.size(15.dp)
                         )
                         Text(
@@ -296,7 +293,7 @@ fun ContractFormContent(
                             fontFamily = TajawalFontFamily,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 11.sp,
-                            color = GreenDark
+                            color = LocalAppPalette.current.primaryDark
                         )
                     }
                 }
@@ -349,10 +346,10 @@ fun ContractFormContent(
                 val selected = type == formState.contractType
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (selected) GreenTintBadge else SoftSurface,
+                    color = if (selected) LocalAppPalette.current.primaryTint else SoftSurface,
                     border = BorderStroke(
                         1.dp,
-                        if (selected) GreenPrimary else BorderLine
+                        if (selected) LocalAppPalette.current.primaryDark else BorderLine
                     ),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
@@ -368,7 +365,7 @@ fun ContractFormContent(
                         Icon(
                             imageVector = type.icon,
                             contentDescription = null,
-                            tint = if (selected) GreenPrimary else type.contentColor,
+                            tint = if (selected) LocalAppPalette.current.primaryDark else type.contentColor,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
@@ -376,7 +373,7 @@ fun ContractFormContent(
                             fontFamily = TajawalFontFamily,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             fontSize = 12.sp,
-                            color = if (selected) GreenPrimary else InkPrimary
+                            color = if (selected) LocalAppPalette.current.primaryDark else InkPrimary
                         )
                     }
                 }
@@ -606,7 +603,7 @@ fun ContractFormContent(
                     Icon(
                         imageVector = Icons.Rounded.VerifiedUser,
                         contentDescription = null,
-                        tint = GreenPrimary,
+                        tint = LocalAppPalette.current.primaryDark,
                         modifier = Modifier.size(18.dp)
                     )
                     Column {
@@ -630,7 +627,7 @@ fun ContractFormContent(
                     onCheckedChange = onRequireFreshApprovalChange,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White,
-                        checkedTrackColor = GreenPrimary
+                        checkedTrackColor = LocalAppPalette.current.primaryDark
                     ),
                     modifier = Modifier.testTag("form_require_fresh_approval_switch")
                 )
@@ -657,7 +654,7 @@ fun ContractFormContent(
                 enabled = !formState.isSubmitting,
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = GreenPrimary,
+                    containerColor = LocalAppPalette.current.primaryDark,
                     contentColor = Color.White
                 ),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -697,10 +694,10 @@ fun ContractFormContent(
                         onClick = { onSubmit(false) },
                         enabled = !formState.isSubmitting,
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, GreenPrimary.copy(alpha = 0.35f)),
+                        border = BorderStroke(1.dp, LocalAppPalette.current.primaryDark.copy(alpha = 0.35f)),
                         colors = ButtonDefaults.outlinedButtonColors(
                             containerColor = CardWhite,
-                            contentColor = GreenPrimary
+                            contentColor = LocalAppPalette.current.primaryDark
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -796,7 +793,7 @@ fun ContractFormContent(
                         text = "اختيار",
                         fontFamily = TajawalFontFamily,
                         fontWeight = FontWeight.Bold,
-                        color = GreenPrimary
+                        color = LocalAppPalette.current.primaryDark
                     )
                 }
             },

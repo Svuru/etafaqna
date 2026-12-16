@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.InteriorBar
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -80,8 +81,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -138,9 +137,6 @@ import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardWhite
 import com.example.ui.theme.DmSansFontFamily
 import com.example.ui.theme.FieldBg
-import com.example.ui.theme.GreenDark
-import com.example.ui.theme.GreenPrimary
-import com.example.ui.theme.GreenTintBadge
 import com.example.ui.theme.InkDetails
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkPrimary
@@ -276,35 +272,12 @@ fun ContractDetailScreen(
                 }
             },
             topBar = {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        titleContentColor = InkPrimary
-                    ),
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("detail_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "رجوع",
-                            tint = InkPrimary
-                        )
-                    }
-                },
-                title = {
-                    Text(
-                        text = uiState.contract?.title ?: "تفاصيل العقد",
-                        fontFamily = TajawalFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        maxLines = 1
-                    )
-                },
-                actions = {
+                InteriorBar(
+                    title = uiState.contract?.title?.takeIf { it.isNotBlank() } ?: "تفاصيل العقد",
+                    subtitle = "تفاصيل الاتفاق",
+                    backTag = "detail_back_button",
+                    onBack = onBack,
+                    actions = {
                     uiState.contract?.let { contract ->
                         OutlinedButton(
                             onClick = {
@@ -319,7 +292,7 @@ fun ContractDetailScreen(
                             },
                             enabled = !uiState.isBusy,
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, GreenPrimary.copy(alpha = 0.4f)),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.6f)),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             modifier = Modifier
                                 .padding(end = 8.dp)
@@ -328,7 +301,7 @@ fun ContractDetailScreen(
                             Icon(
                                 imageVector = Icons.Outlined.PictureAsPdf,
                                 contentDescription = "إنشاء نسخة PDF رسمية للطباعة",
-                                tint = GreenPrimary,
+                                tint = Color.White,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
@@ -337,7 +310,7 @@ fun ContractDetailScreen(
                                 fontFamily = TajawalFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
-                                color = GreenPrimary
+                                color = Color.White
                             )
                         }
                     }
@@ -354,7 +327,7 @@ fun ContractDetailScreen(
             when {
                 uiState.isLoading -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = GreenPrimary)
+                        CircularProgressIndicator(color = LocalAppPalette.current.primaryDark)
                     }
                 }
                 !uiState.errorMessage.isNullOrBlank() -> {
@@ -388,7 +361,7 @@ fun ContractDetailScreen(
                             item {
                                 LinearProgressIndicator(
                                     modifier = Modifier.fillMaxWidth(),
-                                    color = GreenPrimary
+                                    color = LocalAppPalette.current.primaryDark
                                 )
                             }
                         }
@@ -627,7 +600,7 @@ fun ContractDetailScreen(
                                     enabled = !uiState.isBusy,
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = GreenPrimary,
+                                        containerColor = LocalAppPalette.current.primaryDark,
                                         contentColor = Color.White
                                     ),
                                     contentPadding = PaddingValues(14.dp),
@@ -662,7 +635,7 @@ fun ContractDetailScreen(
                                     },
                                     enabled = !uiState.isBusy,
                                     shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(1.dp, GreenPrimary.copy(alpha = 0.45f)),
+                                    border = BorderStroke(1.dp, LocalAppPalette.current.primaryDark.copy(alpha = 0.45f)),
                                     contentPadding = PaddingValues(14.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -674,7 +647,7 @@ fun ContractDetailScreen(
                                         fontFamily = TajawalFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp,
-                                        color = GreenPrimary
+                                        color = LocalAppPalette.current.primaryDark
                                     )
                                 }
                             }
@@ -737,7 +710,7 @@ fun ContractDetailScreen(
                         }
                     },
                     enabled = amendmentTitleInput.isNotBlank() && !uiState.isBusy,
-                    colors = ButtonDefaults.buttonColors(containerColor = GreenPrimary, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = LocalAppPalette.current.primaryDark, contentColor = Color.White),
                     modifier = Modifier.testTag("confirm_create_amendment_button")
                 ) {
                     Text("إنشاء الملحق", fontFamily = TajawalFontFamily, fontWeight = FontWeight.Bold)
@@ -871,7 +844,7 @@ fun ContractDetailScreen(
         if (bmp != null) {
             Dialog(onDismissRequest = { previewImageAttachment = null }) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = CardWhite
                 ) {
                     Column(
@@ -920,7 +893,7 @@ fun ContractDetailScreen(
                     Icon(
                         imageVector = Icons.Outlined.PictureAsPdf,
                         contentDescription = null,
-                        tint = GreenPrimary
+                        tint = LocalAppPalette.current.primaryDark
                     )
                     Text(
                         text = "النسخة الرسمية جاهزة للطباعة",
@@ -941,7 +914,7 @@ fun ContractDetailScreen(
                     )
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = GreenTintBadge,
+                        color = LocalAppPalette.current.primaryTint,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
@@ -949,7 +922,7 @@ fun ContractDetailScreen(
                             fontFamily = TajawalFontFamily,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 12.sp,
-                            color = GreenDark,
+                            color = LocalAppPalette.current.primaryDark,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                         )
                     }
@@ -966,7 +939,7 @@ fun ContractDetailScreen(
                             },
                             shape = RoundedCornerShape(11.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = GreenPrimary,
+                                containerColor = LocalAppPalette.current.primaryDark,
                                 contentColor = Color.White
                             ),
                             modifier = Modifier
@@ -1007,7 +980,7 @@ fun ContractDetailScreen(
                                 )
                             },
                             shape = RoundedCornerShape(11.dp),
-                            border = BorderStroke(1.dp, GreenPrimary.copy(alpha = 0.45f)),
+                            border = BorderStroke(1.dp, LocalAppPalette.current.primaryDark.copy(alpha = 0.45f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .minimumInteractiveComponentSize()
@@ -1016,7 +989,7 @@ fun ContractDetailScreen(
                             Icon(
                                 imageVector = Icons.Outlined.Share,
                                 contentDescription = null,
-                                tint = GreenPrimary,
+                                tint = LocalAppPalette.current.primaryDark,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -1025,7 +998,7 @@ fun ContractDetailScreen(
                                 fontFamily = TajawalFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
-                                color = GreenPrimary
+                                color = LocalAppPalette.current.primaryDark
                             )
                         }
                     }
@@ -1061,7 +1034,7 @@ fun ContractDetailScreen(
                     Icon(
                         imageVector = Icons.Outlined.PictureAsPdf,
                         contentDescription = null,
-                        tint = GreenPrimary
+                        tint = LocalAppPalette.current.primaryDark
                     )
                     Text(
                         text = "ملف PDF الموحد جاهز",
@@ -1092,7 +1065,7 @@ fun ContractDetailScreen(
                         },
                         shape = RoundedCornerShape(11.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = GreenPrimary,
+                            containerColor = LocalAppPalette.current.primaryDark,
                             contentColor = Color.White
                         ),
                         modifier = Modifier
@@ -1129,20 +1102,20 @@ fun ContractDetailScreen(
                             )
                         },
                         shape = RoundedCornerShape(11.dp),
-                        border = BorderStroke(1.dp, GreenPrimary.copy(alpha = 0.45f)),
+                        border = BorderStroke(1.dp, LocalAppPalette.current.primaryDark.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
                             .testTag("share_scanned_pdf_button")
                     ) {
-                        Icon(Icons.Outlined.Share, contentDescription = null, tint = GreenPrimary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.Share, contentDescription = null, tint = LocalAppPalette.current.primaryDark, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "مشاركة / حفظ PDF الموحد",
                             fontFamily = TajawalFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
-                            color = GreenPrimary
+                            color = LocalAppPalette.current.primaryDark
                         )
                     }
                 }
@@ -1186,8 +1159,8 @@ private fun StatusAndLockBanner(contract: ContractRecord) {
     val isLocked = status.isLockedForEdits
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = if (isLocked) GreenTintBadge else NoticeAmberBg,
-        border = BorderStroke(1.dp, if (isLocked) GreenPrimary.copy(alpha = 0.25f) else NoticeAmberBorder),
+        color = if (isLocked) LocalAppPalette.current.primaryTint else NoticeAmberBg,
+        border = BorderStroke(1.dp, if (isLocked) LocalAppPalette.current.primaryDark.copy(alpha = 0.25f) else NoticeAmberBorder),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -1198,7 +1171,7 @@ private fun StatusAndLockBanner(contract: ContractRecord) {
             Icon(
                 imageVector = if (isLocked) Icons.Outlined.Lock else Icons.Rounded.Key,
                 contentDescription = null,
-                tint = if (isLocked) GreenDark else NoticeAmberText,
+                tint = if (isLocked) LocalAppPalette.current.primaryDark else NoticeAmberText,
                 modifier = Modifier.size(20.dp)
             )
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1207,7 +1180,7 @@ private fun StatusAndLockBanner(contract: ContractRecord) {
                     fontFamily = TajawalFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
-                    color = if (isLocked) GreenDark else NoticeAmberText
+                    color = if (isLocked) LocalAppPalette.current.primaryDark else NoticeAmberText
                 )
                 Text(
                     text = if (isLocked) {
@@ -1219,7 +1192,7 @@ private fun StatusAndLockBanner(contract: ContractRecord) {
                     },
                     fontFamily = TajawalFontFamily,
                     fontSize = 12.sp,
-                    color = if (isLocked) GreenDark else NoticeAmberText
+                    color = if (isLocked) LocalAppPalette.current.primaryDark else NoticeAmberText
                 )
             }
         }
@@ -1234,7 +1207,7 @@ private fun SharedSpaceLinkBanner(
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = CardWhite,
-        border = BorderStroke(1.dp, GreenPrimary.copy(alpha = 0.35f)),
+        border = BorderStroke(1.dp, LocalAppPalette.current.primaryDark.copy(alpha = 0.35f)),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
@@ -1255,13 +1228,13 @@ private fun SharedSpaceLinkBanner(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(GreenTintBadge),
+                        .background(LocalAppPalette.current.primaryTint),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Groups,
                         contentDescription = null,
-                        tint = GreenPrimary,
+                        tint = LocalAppPalette.current.primaryDark,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -1281,7 +1254,7 @@ private fun SharedSpaceLinkBanner(
                             Icon(
                                 imageVector = Icons.Rounded.Fingerprint,
                                 contentDescription = "محمية بالبصمة",
-                                tint = GreenDark,
+                                tint = LocalAppPalette.current.primaryDark,
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -1294,7 +1267,7 @@ private fun SharedSpaceLinkBanner(
                         },
                         fontFamily = TajawalFontFamily,
                         fontSize = 11.sp,
-                        color = GreenDark
+                        color = LocalAppPalette.current.primaryDark
                     )
                 }
             }
@@ -1303,7 +1276,7 @@ private fun SharedSpaceLinkBanner(
                 fontFamily = TajawalFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
-                color = GreenPrimary
+                color = LocalAppPalette.current.primaryDark
             )
         }
     }
@@ -1318,7 +1291,7 @@ private fun ContractOverviewCard(
     onSendPaymentReminder: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = CardWhite,
         border = BorderStroke(1.dp, CardBorder),
         modifier = Modifier.fillMaxWidth()
@@ -1395,14 +1368,14 @@ private fun ContractOverviewCard(
                             onClick = onSendPaymentReminder,
                             enabled = !isBusy,
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, GreenPrimary.copy(alpha = 0.4f)),
+                            border = BorderStroke(1.dp, LocalAppPalette.current.primaryDark.copy(alpha = 0.4f)),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             modifier = Modifier.testTag("send_contract_payment_reminder_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.NotificationsActive,
                                 contentDescription = null,
-                                tint = GreenPrimary,
+                                tint = LocalAppPalette.current.primaryDark,
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
@@ -1411,7 +1384,7 @@ private fun ContractOverviewCard(
                                 fontFamily = TajawalFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
-                                color = GreenPrimary
+                                color = LocalAppPalette.current.primaryDark
                             )
                         }
                     }
@@ -1466,7 +1439,7 @@ private fun ContractOverviewCard(
                     Icon(
                         imageVector = Icons.Outlined.ContentCopy,
                         contentDescription = "نسخ البصمة",
-                        tint = GreenPrimary,
+                        tint = LocalAppPalette.current.primaryDark,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -1485,7 +1458,7 @@ private fun PartiesAndInviteCard(
 ) {
     val palette = LocalAppPalette.current
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = palette.surface.copy(alpha = 0.96f),
         border = BorderStroke(1.dp, palette.cardBorder),
         modifier = Modifier.fillMaxWidth()
@@ -1636,7 +1609,7 @@ private fun AgreementIntegrityAndApprovalCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = palette.surface.copy(alpha = 0.96f),
         border = BorderStroke(1.dp, palette.cardBorder),
         modifier = Modifier
@@ -1696,7 +1669,7 @@ private fun AgreementIntegrityAndApprovalCard(
                 },
                 fontFamily = TajawalFontFamily,
                 fontSize = 12.sp,
-                color = if (isCurrentUserApprovalValid) GreenDark else InkDetails,
+                color = if (isCurrentUserApprovalValid) LocalAppPalette.current.primaryDark else InkDetails,
                 lineHeight = 18.sp
             )
 
@@ -1841,7 +1814,7 @@ private fun SignaturesSectionCard(
         !isCurrentUserApprovalValid
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = CardWhite,
         border = BorderStroke(1.dp, CardBorder),
         modifier = Modifier.fillMaxWidth()
@@ -1941,7 +1914,7 @@ private fun SignaturesSectionCard(
                                     if (sig.phoneVerified && !sig.verifiedPhone.isNullOrBlank()) {
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
-                                            color = GreenTintBadge
+                                            color = LocalAppPalette.current.primaryTint
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
@@ -1951,7 +1924,7 @@ private fun SignaturesSectionCard(
                                                 Icon(
                                                     imageVector = Icons.Rounded.PhoneAndroid,
                                                     contentDescription = null,
-                                                    tint = GreenDark,
+                                                    tint = LocalAppPalette.current.primaryDark,
                                                     modifier = Modifier.size(12.dp)
                                                 )
                                                 Text(
@@ -1959,7 +1932,7 @@ private fun SignaturesSectionCard(
                                                     fontFamily = DmSansFontFamily,
                                                     fontWeight = FontWeight.Bold,
                                                     fontSize = 10.sp,
-                                                    color = GreenDark
+                                                    color = LocalAppPalette.current.primaryDark
                                                 )
                                             }
                                         }
@@ -1967,7 +1940,7 @@ private fun SignaturesSectionCard(
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
                                         color = if (sig.verificationStatus == "verified_id_selfie") {
-                                            GreenTintBadge
+                                            LocalAppPalette.current.primaryTint
                                         } else {
                                             SoftSurface
                                         }
@@ -1985,7 +1958,7 @@ private fun SignaturesSectionCard(
                                                 },
                                                 contentDescription = null,
                                                 tint = if (sig.verificationStatus == "verified_id_selfie") {
-                                                    GreenDark
+                                                    LocalAppPalette.current.primaryDark
                                                 } else {
                                                     InkMuted
                                                 },
@@ -2001,7 +1974,7 @@ private fun SignaturesSectionCard(
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 10.sp,
                                                 color = if (sig.verificationStatus == "verified_id_selfie") {
-                                                    GreenDark
+                                                    LocalAppPalette.current.primaryDark
                                                 } else {
                                                     InkMuted
                                                 }
@@ -2096,7 +2069,7 @@ private fun SignaturesSectionCard(
                                     Icon(
                                         imageVector = Icons.Outlined.ContentCopy,
                                         contentDescription = "نسخ بصمة التوقيع",
-                                        tint = GreenPrimary,
+                                        tint = LocalAppPalette.current.primaryDark,
                                         modifier = Modifier.size(14.dp)
                                     )
                                 }
@@ -2166,7 +2139,7 @@ private fun SignaturesSectionCard(
                     enabled = !isBusy && !requiresFreshApprovalGate,
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = GreenPrimary,
+                        containerColor = LocalAppPalette.current.primaryDark,
                         contentColor = Color.White
                     ),
                     contentPadding = PaddingValues(13.dp),
@@ -2229,7 +2202,7 @@ private fun AttachmentsSectionCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = CardWhite,
         border = BorderStroke(1.dp, CardBorder),
         modifier = Modifier.fillMaxWidth()
@@ -2253,7 +2226,7 @@ private fun AttachmentsSectionCard(
                 if (isPrivateDocsProtected) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = GreenTintBadge
+                        color = LocalAppPalette.current.primaryTint
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -2263,7 +2236,7 @@ private fun AttachmentsSectionCard(
                             Icon(
                                 imageVector = Icons.Rounded.Fingerprint,
                                 contentDescription = null,
-                                tint = GreenDark,
+                                tint = LocalAppPalette.current.primaryDark,
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
@@ -2271,7 +2244,7 @@ private fun AttachmentsSectionCard(
                                 fontFamily = TajawalFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 10.sp,
-                                color = GreenDark
+                                color = LocalAppPalette.current.primaryDark
                             )
                         }
                     }
@@ -2287,7 +2260,7 @@ private fun AttachmentsSectionCard(
                         onClick = onCaptureCamera,
                         enabled = !isBusy,
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, GreenPrimary.copy(alpha = 0.4f)),
+                        border = BorderStroke(1.dp, LocalAppPalette.current.primaryDark.copy(alpha = 0.4f)),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("capture_doc_camera_button")
@@ -2295,7 +2268,7 @@ private fun AttachmentsSectionCard(
                         Icon(
                             imageVector = Icons.Rounded.DocumentScanner,
                             contentDescription = null,
-                            tint = GreenPrimary,
+                            tint = LocalAppPalette.current.primaryDark,
                             modifier = Modifier.size(17.dp)
                         )
                         Spacer(modifier = Modifier.width(5.dp))
@@ -2304,7 +2277,7 @@ private fun AttachmentsSectionCard(
                             fontFamily = TajawalFontFamily,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 12.sp,
-                            color = GreenPrimary
+                            color = LocalAppPalette.current.primaryDark
                         )
                     }
 
@@ -2364,7 +2337,7 @@ private fun AttachmentsSectionCard(
                     onClick = onExportScannedAsPdf,
                     enabled = !isBusy,
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, GreenPrimary.copy(alpha = 0.45f)),
+                    border = BorderStroke(1.dp, LocalAppPalette.current.primaryDark.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
@@ -2373,7 +2346,7 @@ private fun AttachmentsSectionCard(
                     Icon(
                         imageVector = Icons.Outlined.PictureAsPdf,
                         contentDescription = null,
-                        tint = GreenPrimary,
+                        tint = LocalAppPalette.current.primaryDark,
                         modifier = Modifier.size(17.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -2382,7 +2355,7 @@ private fun AttachmentsSectionCard(
                         fontFamily = TajawalFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
-                        color = GreenPrimary
+                        color = LocalAppPalette.current.primaryDark
                     )
                 }
             }
@@ -2398,7 +2371,7 @@ private fun AttachmentsSectionCard(
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = SoftSurface,
-                    border = BorderStroke(1.dp, GreenPrimary.copy(alpha = 0.25f)),
+                    border = BorderStroke(1.dp, LocalAppPalette.current.primaryDark.copy(alpha = 0.25f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -2409,7 +2382,7 @@ private fun AttachmentsSectionCard(
                         Icon(
                             imageVector = Icons.Outlined.Lock,
                             contentDescription = null,
-                            tint = GreenDark,
+                            tint = LocalAppPalette.current.primaryDark,
                             modifier = Modifier.size(24.dp)
                         )
                         Text(
@@ -2423,7 +2396,7 @@ private fun AttachmentsSectionCard(
                             onClick = onUnlockAttachments,
                             shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = GreenPrimary,
+                                containerColor = LocalAppPalette.current.primaryDark,
                                 contentColor = Color.White
                             ),
                             modifier = Modifier
@@ -2548,7 +2521,7 @@ private fun AttachmentsSectionCard(
                                         Icon(
                                             imageVector = Icons.Rounded.DocumentScanner,
                                             contentDescription = "نص مستخرج بالـ OCR",
-                                            tint = GreenDark,
+                                            tint = LocalAppPalette.current.primaryDark,
                                             modifier = Modifier.size(12.dp)
                                         )
                                         Text(
@@ -2556,7 +2529,7 @@ private fun AttachmentsSectionCard(
                                             fontFamily = TajawalFontFamily,
                                             fontWeight = FontWeight.SemiBold,
                                             fontSize = 10.sp,
-                                            color = GreenDark
+                                            color = LocalAppPalette.current.primaryDark
                                         )
                                     }
                                 }
@@ -2571,10 +2544,10 @@ private fun AttachmentsSectionCard(
                                     }
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = if (attReminder != null) GreenTintBadge else NoticeAmberBg,
+                                        color = if (attReminder != null) LocalAppPalette.current.primaryTint else NoticeAmberBg,
                                         border = BorderStroke(
                                             1.dp,
-                                            if (attReminder != null) GreenPrimary.copy(alpha = 0.35f) else NoticeAmberBorder
+                                            if (attReminder != null) LocalAppPalette.current.primaryDark.copy(alpha = 0.35f) else NoticeAmberBorder
                                         ),
                                         modifier = Modifier
                                             .padding(top = 4.dp)
@@ -2594,7 +2567,7 @@ private fun AttachmentsSectionCard(
                                                     Icons.Rounded.AlarmAdd
                                                 },
                                                 contentDescription = "تذكير انتهاء العقد",
-                                                tint = if (attReminder != null) GreenDark else NoticeAmberText,
+                                                tint = if (attReminder != null) LocalAppPalette.current.primaryDark else NoticeAmberText,
                                                 modifier = Modifier.size(13.dp)
                                             )
                                             Text(
@@ -2602,7 +2575,7 @@ private fun AttachmentsSectionCard(
                                                 fontFamily = TajawalFontFamily,
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 10.sp,
-                                                color = if (attReminder != null) GreenDark else NoticeAmberText
+                                                color = if (attReminder != null) LocalAppPalette.current.primaryDark else NoticeAmberText
                                             )
                                         }
                                     }
@@ -2633,7 +2606,7 @@ private fun AttachmentsSectionCard(
 @Composable
 private fun AuditTrailCard(logs: List<ContractAuditLog>) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = CardWhite,
         border = BorderStroke(1.dp, CardBorder),
         modifier = Modifier
@@ -2651,7 +2624,7 @@ private fun AuditTrailCard(logs: List<ContractAuditLog>) {
                 Icon(
                     imageVector = Icons.Outlined.History,
                     contentDescription = null,
-                    tint = GreenPrimary,
+                    tint = LocalAppPalette.current.primaryDark,
                     modifier = Modifier.size(20.dp)
                 )
                 Text(

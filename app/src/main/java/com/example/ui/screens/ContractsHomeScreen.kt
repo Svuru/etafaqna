@@ -301,113 +301,8 @@ fun ContractsHomeScreen(
                                     )
                                 }
                             )
-                            FlowRow(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = viewModel::openJoinDialog,
-                                    shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.45f)),
-                                    contentPadding = PaddingValues(horizontal = 13.dp, vertical = 9.dp),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("join_by_code_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Key,
-                                        contentDescription = null,
-                                        tint = palette.primary,
-                                        modifier = Modifier.size(17.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = stringResource(R.string.join_contract_cta),
-                                        fontFamily = TajawalFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp,
-                                        color = palette.primary
-                                    )
-                                }
-
-                                OutlinedButton(
-                                    onClick = onOpenQrScanner,
-                                    shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.45f)),
-                                    contentPadding = PaddingValues(horizontal = 13.dp, vertical = 9.dp),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("hero_scan_qr_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.QrCodeScanner,
-                                        contentDescription = "مسح QR",
-                                        tint = palette.primary,
-                                        modifier = Modifier.size(17.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = stringResource(R.string.qr_scan_button),
-                                        fontFamily = TajawalFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp,
-                                        color = palette.primary
-                                    )
-                                }
-
-                                OutlinedButton(
-                                    onClick = onOpenSecurityCenter,
-                                    shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(1.dp, palette.cardBorder),
-                                    contentPadding = PaddingValues(horizontal = 13.dp, vertical = 9.dp),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("hero_security_center_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Shield,
-                                        contentDescription = "مركز الأمان",
-                                        tint = palette.primaryDark,
-                                        modifier = Modifier.size(17.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = stringResource(R.string.secure_id_brand_title),
-                                        fontFamily = TajawalFontFamily,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 12.sp,
-                                        color = InkPrimary
-                                    )
-                                }
-
-                                OutlinedButton(
-                                    onClick = onOpenAuthenticityChecker,
-                                    shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(1.dp, palette.cardBorder),
-                                    contentPadding = PaddingValues(horizontal = 13.dp, vertical = 9.dp),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("hero_authenticity_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.VerifiedUser,
-                                        contentDescription = "التحقق من وثوقية اتفاق",
-                                        tint = InkMuted,
-                                        modifier = Modifier.size(17.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "وثوقية اتفاق",
-                                        fontFamily = TajawalFontFamily,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 12.sp,
-                                        color = InkPrimary
-                                    )
-                                }
-                            }
+                            AgreementShortcuts(viewModel::openJoinDialog, onOpenQrScanner,
+                                onOpenSecurityCenter, onOpenAuthenticityChecker)
                         }
 
                         item {
@@ -1685,4 +1580,36 @@ private fun shareInvite(context: android.content.Context, contract: ContractReco
         putExtra(Intent.EXTRA_TEXT, text)
     }
     context.startActivity(Intent.createChooser(intent, context.getString(R.string.action_share)))
+}
+
+@Composable
+internal fun AgreementShortcuts(join: () -> Unit, scan: () -> Unit, security: () -> Unit, verify: () -> Unit) {
+    val p = LocalAppPalette.current
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Shortcut("كود الدعوة", "join_by_code_button", Icons.Rounded.Key, p.primaryTint, p.primaryDark, Modifier.weight(1f), join)
+            Shortcut("مسح QR", "hero_scan_qr_button", Icons.Outlined.QrCodeScanner, p.tertiaryTint, p.tertiaryFg, Modifier.weight(1f), scan)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Shortcut("مركز الأمان", "hero_security_center_button", Icons.Outlined.Shield, p.secondaryTint, p.secondaryFg, Modifier.weight(1f), security)
+            Shortcut("فحص اتفاق", "hero_authenticity_button", Icons.Rounded.VerifiedUser, p.primaryTint, p.primaryDark, Modifier.weight(1f), verify)
+        }
+    }
+}
+
+@Composable
+private fun Shortcut(label: String, tag: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
+                     background: Color, tint: Color, modifier: Modifier, action: () -> Unit) {
+    val p = LocalAppPalette.current
+    Surface(onClick = action, modifier = modifier.testTag(tag),
+        shape = RoundedCornerShape(18.dp), color = p.surface, border = BorderStroke(1.dp, p.cardBorder)) {
+        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(color = background, shape = RoundedCornerShape(12.dp)) {
+                Icon(icon, null, modifier = Modifier.padding(8.dp).size(20.dp), tint = tint)
+            }
+            Text(label, fontFamily = TajawalFontFamily, fontWeight = FontWeight.Bold,
+                fontSize = 14.sp, lineHeight = 20.sp, color = InkPrimary)
+        }
+    }
 }

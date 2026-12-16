@@ -109,54 +109,20 @@ private fun StatCard(
         border = BorderStroke(1.dp, palette.cardBorder),
         shadowElevation = 2.dp
     ) {
-        Row(
-            modifier = Modifier.padding(
-                horizontal = if (compact) 10.dp else 18.dp,
-                vertical = if (compact) 12.dp else 16.dp
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
+        Column(
+            modifier = Modifier.padding(if (compact) 10.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(if (compact) 34.dp else 42.dp)
-                    .clip(RoundedCornerShape(if (compact) 11.dp else 14.dp))
-                    .background(iconBg),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(if (compact) 18.dp else 21.dp)
-                )
-            }
-            Column {
-                Text(
-                    text = label,
-                    fontFamily = TajawalFontFamily,
-                    fontSize = if (compact) 10.sp else 12.sp,
-                    color = InkMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                AnimatedContent(
-                    targetState = count,
-                    transitionSpec = {
-                        (slideInVertically { -it / 2 } + fadeIn())
-                            .togetherWith(slideOutVertically { it / 2 } + fadeOut())
-                    },
-                    label = "stat_count_anim"
-                ) { targetCount ->
-                    Text(
-                        text = targetCount.toString(),
-                        fontFamily = DmSansFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = if (compact) 19.sp else 23.sp,
-                        color = InkPrimary
-                    )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(iconBg),
+                    contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = iconTint, modifier = Modifier.size(17.dp))
                 }
+                Text(count.toString(), fontFamily = DmSansFontFamily, fontWeight = FontWeight.Bold,
+                    fontSize = if (compact) 19.sp else 23.sp, color = InkPrimary)
             }
+            Text(label, fontFamily = TajawalFontFamily, fontSize = if (compact) 12.sp else 14.sp,
+                lineHeight = 18.sp, color = InkMuted)
         }
     }
 }

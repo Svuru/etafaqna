@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.InteriorBar
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -64,8 +65,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -193,41 +192,11 @@ fun SecurityCenterScreen(
                 }
             },
             topBar = {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = palette.surface.copy(alpha = 0.94f)
-                    ),
-                    navigationIcon = {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("security_center_back_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "رجوع",
-                                tint = InkPrimary
-                            )
-                        }
-                    },
-                    title = {
-                        Column {
-                            Text(
-                                text = "مركز Egy Cloud Secure ID",
-                                fontFamily = TajawalFontFamily,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 17.sp,
-                                color = InkPrimary
-                            )
-                            Text(
-                                text = state.verificationTier.labelAr,
-                                fontFamily = TajawalFontFamily,
-                                fontSize = 11.sp,
-                                color = palette.primaryDark
-                            )
-                        }
-                    }
+                InteriorBar(
+                    title = "مركز الأمان",
+                    subtitle = state.verificationTier.labelAr,
+                    backTag = "security_center_back_button",
+                    onBack = onBack
                 )
             }
         ) { innerPadding ->

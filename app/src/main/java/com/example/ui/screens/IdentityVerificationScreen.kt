@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.LocalAppPalette
+import com.example.ui.components.InteriorBar
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
@@ -58,8 +60,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -100,9 +100,6 @@ import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardWhite
 import com.example.ui.theme.DmSansFontFamily
 import com.example.ui.theme.FieldBg
-import com.example.ui.theme.GreenDark
-import com.example.ui.theme.GreenPrimary
-import com.example.ui.theme.GreenTintBadge
 import com.example.ui.theme.InkDetails
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkPrimary
@@ -294,33 +291,11 @@ fun IdentityVerificationScreen(
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing,
             topBar = {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        titleContentColor = InkPrimary
-                    ),
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("verification_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.verification_back),
-                            tint = InkPrimary
-                        )
-                    }
-                },
-                title = {
-                    Text(
-                        text = "فحص الهوية محليًا (Secure ID)",
-                        fontFamily = TajawalFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp
-                    )
-                }
+                InteriorBar(
+                    title = "فحص الهوية",
+                    subtitle = "على جهازك  ·  Secure ID",
+                    backTag = "verification_back_button",
+                    onBack = onBack
             )
         }
     ) { innerPadding ->
@@ -338,7 +313,7 @@ fun IdentityVerificationScreen(
             ) {
                 // Honest Secure ID separation banner (Google Auth / Passkey / Optional Phone != Legal ID)
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = CardWhite,
                     border = BorderStroke(1.dp, CardBorder),
                     modifier = Modifier.fillMaxWidth()
@@ -351,7 +326,7 @@ fun IdentityVerificationScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Outlined.Security, contentDescription = null, tint = GreenPrimary)
+                            Icon(Icons.Outlined.Security, contentDescription = null, tint = LocalAppPalette.current.primaryDark)
                             Text(
                                 text = "حالة طبقات Egy Cloud Secure ID",
                                 fontFamily = TajawalFontFamily,
@@ -371,12 +346,12 @@ fun IdentityVerificationScreen(
                             fontFamily = TajawalFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
-                            color = GreenDark
+                            color = LocalAppPalette.current.primaryDark
                         )
                         OutlinedButton(
                             onClick = onOpenSecurityCenter,
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, GreenPrimary.copy(alpha = 0.45f)),
+                            border = BorderStroke(1.dp, LocalAppPalette.current.primaryDark.copy(alpha = 0.45f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .minimumInteractiveComponentSize()
@@ -387,7 +362,7 @@ fun IdentityVerificationScreen(
                                 fontFamily = TajawalFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
-                                color = GreenPrimary
+                                color = LocalAppPalette.current.primaryDark
                             )
                         }
                     }
@@ -571,15 +546,15 @@ fun IdentityVerificationScreen(
                 statusMessage?.let { msg ->
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = GreenTintBadge,
-                        border = BorderStroke(1.dp, GreenPrimary.copy(alpha = 0.25f))
+                        color = LocalAppPalette.current.primaryTint,
+                        border = BorderStroke(1.dp, LocalAppPalette.current.primaryDark.copy(alpha = 0.25f))
                     ) {
                         Text(
                             text = msg,
                             fontFamily = TajawalFontFamily,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 13.sp,
-                            color = GreenDark,
+                            color = LocalAppPalette.current.primaryDark,
                             modifier = Modifier.padding(14.dp)
                         )
                     }
@@ -637,13 +612,13 @@ private fun VerifiedStatusCard(
     onClearProof: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = if (reviewStatus == IdentityReviewStatus.REJECTED) {
             OverdueColor.copy(alpha = 0.1f)
         } else {
-            GreenTintBadge
+            LocalAppPalette.current.primaryTint
         },
-        border = BorderStroke(1.dp, GreenPrimary.copy(alpha = 0.3f)),
+        border = BorderStroke(1.dp, LocalAppPalette.current.primaryDark.copy(alpha = 0.3f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -657,7 +632,7 @@ private fun VerifiedStatusCard(
                 Icon(
                     imageVector = Icons.Rounded.Verified,
                     contentDescription = null,
-                    tint = GreenDark,
+                    tint = LocalAppPalette.current.primaryDark,
                     modifier = Modifier.size(22.dp)
                 )
                 Text(
@@ -665,7 +640,7 @@ private fun VerifiedStatusCard(
                     fontFamily = TajawalFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
-                    color = GreenDark
+                    color = LocalAppPalette.current.primaryDark
                 )
             }
             if (!reviewNote.isNullOrBlank()) {
@@ -681,7 +656,7 @@ private fun VerifiedStatusCard(
                     text = "بصمة التحقق: ${proofHash.take(28)}...",
                     fontFamily = DmSansFontFamily,
                     fontSize = 11.sp,
-                    color = GreenDark
+                    color = LocalAppPalette.current.primaryDark
                 )
             }
             OutlinedButton(
@@ -732,7 +707,7 @@ private fun ConsentAndPrivacyStep(
                 Icon(
                     imageVector = Icons.Outlined.PrivacyTip,
                     contentDescription = null,
-                    tint = GreenPrimary
+                    tint = LocalAppPalette.current.primaryDark
                 )
                 Text(
                     text = "1. الموافقة والخصوصية قبل التصوير",
@@ -758,7 +733,7 @@ private fun ConsentAndPrivacyStep(
                 Checkbox(
                     checked = consentAccepted,
                     onCheckedChange = onConsentChange,
-                    colors = CheckboxDefaults.colors(checkedColor = GreenPrimary),
+                    colors = CheckboxDefaults.colors(checkedColor = LocalAppPalette.current.primaryDark),
                     modifier = Modifier.testTag("verification_consent_checkbox")
                 )
                 Text(
@@ -774,7 +749,7 @@ private fun ConsentAndPrivacyStep(
                 enabled = consentAccepted,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = GreenPrimary,
+                    containerColor = LocalAppPalette.current.primaryDark,
                     contentColor = Color.White
                 ),
                 contentPadding = PaddingValues(13.dp),
@@ -841,7 +816,7 @@ private fun IdCaptureStep(
                 Icon(
                     imageVector = Icons.Outlined.Badge,
                     contentDescription = null,
-                    tint = GreenPrimary
+                    tint = LocalAppPalette.current.primaryDark
                 )
                 Text(
                     text = "2. نوع الوثيقة وتصوير الوجهين",
@@ -870,8 +845,8 @@ private fun IdCaptureStep(
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = GreenTintBadge,
-                            selectedLabelColor = GreenDark
+                            selectedContainerColor = LocalAppPalette.current.primaryTint,
+                            selectedLabelColor = LocalAppPalette.current.primaryDark
                         ),
                         modifier = Modifier.minimumInteractiveComponentSize()
                     )
@@ -897,7 +872,7 @@ private fun IdCaptureStep(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = FieldBg,
                     unfocusedContainerColor = FieldBg,
-                    focusedBorderColor = GreenPrimary,
+                    focusedBorderColor = LocalAppPalette.current.primaryDark,
                     unfocusedBorderColor = BorderLine
                 ),
                 modifier = Modifier
@@ -932,7 +907,7 @@ private fun IdCaptureStep(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = CardWhite,
                                 unfocusedContainerColor = CardWhite,
-                                focusedBorderColor = GreenPrimary,
+                                focusedBorderColor = LocalAppPalette.current.primaryDark,
                                 unfocusedBorderColor = BorderLine
                             ),
                             modifier = Modifier.fillMaxWidth().testTag("ocr_extracted_fullname_input")
@@ -946,7 +921,7 @@ private fun IdCaptureStep(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = CardWhite,
                                 unfocusedContainerColor = CardWhite,
-                                focusedBorderColor = GreenPrimary,
+                                focusedBorderColor = LocalAppPalette.current.primaryDark,
                                 unfocusedBorderColor = BorderLine
                             ),
                             modifier = Modifier.fillMaxWidth().testTag("ocr_extracted_address_input")
@@ -961,7 +936,7 @@ private fun IdCaptureStep(
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedContainerColor = CardWhite,
                                     unfocusedContainerColor = CardWhite,
-                                    focusedBorderColor = GreenPrimary,
+                                    focusedBorderColor = LocalAppPalette.current.primaryDark,
                                     unfocusedBorderColor = BorderLine
                                 ),
                                 modifier = Modifier.weight(1f).testTag("ocr_extracted_dob_input")
@@ -975,7 +950,7 @@ private fun IdCaptureStep(
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedContainerColor = CardWhite,
                                     unfocusedContainerColor = CardWhite,
-                                    focusedBorderColor = GreenPrimary,
+                                    focusedBorderColor = LocalAppPalette.current.primaryDark,
                                     unfocusedBorderColor = BorderLine
                                 ),
                                 modifier = Modifier.weight(1f).testTag("ocr_extracted_expiry_input")
@@ -995,7 +970,7 @@ private fun IdCaptureStep(
                         text = "السماح باستخدام الكاميرا",
                         fontFamily = TajawalFontFamily,
                         fontWeight = FontWeight.Bold,
-                        color = GreenPrimary
+                        color = LocalAppPalette.current.primaryDark
                     )
                 }
             }
@@ -1005,7 +980,7 @@ private fun IdCaptureStep(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = GreenPrimary, strokeWidth = 2.dp)
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = LocalAppPalette.current.primaryDark, strokeWidth = 2.dp)
                     Text(
                         text = "جارٍ فحص الجودة و OCR واكتشاف الوجه على جهازك...",
                         fontFamily = TajawalFontFamily,
@@ -1041,7 +1016,7 @@ private fun IdCaptureStep(
                             },
                             fontFamily = TajawalFontFamily,
                             fontSize = 11.sp,
-                            color = if (frontCaptured && frontFaceOk) GreenDark else InkMuted
+                            color = if (frontCaptured && frontFaceOk) LocalAppPalette.current.primaryDark else InkMuted
                         )
                     }
                     OutlinedButton(
@@ -1091,7 +1066,7 @@ private fun IdCaptureStep(
                             },
                             fontFamily = TajawalFontFamily,
                             fontSize = 11.sp,
-                            color = if (backCaptured) GreenDark else InkMuted
+                            color = if (backCaptured) LocalAppPalette.current.primaryDark else InkMuted
                         )
                     }
                     OutlinedButton(
@@ -1132,7 +1107,7 @@ private fun IdCaptureStep(
                     enabled = frontCaptured && frontFaceOk && backCaptured && !isProcessing,
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = GreenPrimary,
+                        containerColor = LocalAppPalette.current.primaryDark,
                         contentColor = Color.White
                     ),
                     modifier = Modifier
@@ -1182,7 +1157,7 @@ private fun LiveSelfieLivenessStep(
                 Icon(
                     imageVector = Icons.Outlined.Face,
                     contentDescription = null,
-                    tint = GreenPrimary
+                    tint = LocalAppPalette.current.primaryDark
                 )
                 Text(
                     text = "3. التقاط سيلفي محلي (فحص تموضع الوجه فقط)",
@@ -1210,7 +1185,7 @@ private fun LiveSelfieLivenessStep(
                     Text(
                         text = "السماح بالكاميرا للسيلفي",
                         fontFamily = TajawalFontFamily,
-                        color = GreenPrimary,
+                        color = LocalAppPalette.current.primaryDark,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1274,7 +1249,7 @@ private fun LiveSelfieLivenessStep(
 
                     Surface(
                         shape = RoundedCornerShape(20.dp),
-                        color = if (livenessPassed) GreenTintBadge else NoticeAmberBg,
+                        color = if (livenessPassed) LocalAppPalette.current.primaryTint else NoticeAmberBg,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(12.dp)
@@ -1287,7 +1262,7 @@ private fun LiveSelfieLivenessStep(
                             Icon(
                                 imageVector = if (livenessPassed) Icons.Rounded.CheckCircle else Icons.Outlined.Security,
                                 contentDescription = null,
-                                tint = if (livenessPassed) GreenDark else NoticeAmberText,
+                                tint = if (livenessPassed) LocalAppPalette.current.primaryDark else NoticeAmberText,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
@@ -1299,7 +1274,7 @@ private fun LiveSelfieLivenessStep(
                                 fontFamily = TajawalFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
-                                color = if (livenessPassed) GreenDark else NoticeAmberText
+                                color = if (livenessPassed) LocalAppPalette.current.primaryDark else NoticeAmberText
                             )
                         }
                     }
@@ -1324,7 +1299,7 @@ private fun LiveSelfieLivenessStep(
                     enabled = livenessPassed && !isSaving,
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = GreenPrimary,
+                        containerColor = LocalAppPalette.current.primaryDark,
                         contentColor = Color.White
                     ),
                     modifier = Modifier

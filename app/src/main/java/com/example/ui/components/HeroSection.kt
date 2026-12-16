@@ -7,6 +7,10 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,132 +71,44 @@ fun HeroSection(
     onNewAgreementClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = 18.dp, bottom = 18.dp)
-    ) {
-        val showSideArt = maxWidth >= 560.dp
-        if (showSideArt) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                HeroCopy(
-                    onNewAgreementClick = onNewAgreementClick,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(20.dp))
-                HeroArt(modifier = Modifier.size(width = 270.dp, height = 210.dp))
-            }
-        } else {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                HeroCopy(onNewAgreementClick = onNewAgreementClick)
-            }
-        }
-    }
-}
-
-@Composable
-private fun HeroCopy(
-    onNewAgreementClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
     val palette = LocalAppPalette.current
-    val animationsEnabled = LocalAnimationsEnabled.current
-    val infinite = rememberInfiniteTransition(label = "hero_eyebrow_spark")
-    val sparkScale by infinite.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.14f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "sparkScale"
-    )
-
-    Column(modifier = modifier) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.AutoAwesome,
-                contentDescription = null,
-                tint = palette.primary,
-                modifier = Modifier
-                    .size(17.dp)
-                    .scale(if (animationsEnabled) sparkScale else 1f)
-            )
-            Text(
-                text = stringResource(R.string.hero_eyebrow),
-                color = palette.primary,
-                fontFamily = TajawalFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp
-            )
+    BoxWithConstraints(
+        modifier.fillMaxWidth().padding(vertical = 8.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF102B2D), palette.primaryDark)))
+    ) {
+        val wide = maxWidth >= 640.dp
+        Canvas(Modifier.matchParentSize()) {
+            repeat(5) { i ->
+                drawCircle(Color.White.copy(alpha = .08f), size.height * (.32f + .13f * i),
+                    Offset(size.width * .04f, 0f), style = Stroke(1.dp.toPx()))
+            }
         }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Text(
-            text = buildAnnotatedString {
-                append(stringResource(R.string.hero_title_line_1))
-                append("\n")
-                append(stringResource(R.string.hero_title_line_2_prefix))
-                withStyle(SpanStyle(color = palette.primary)) {
-                    append(stringResource(R.string.hero_title_line_2_accent))
+        Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(24.dp, 2.dp).background(Color(0xFFEAC991)))
+                    Text(stringResource(R.string.hero_eyebrow), color = Color(0xFFFFDFAD),
+                        fontFamily = TajawalFontFamily, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
-            },
-            fontFamily = TajawalFontFamily,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 36.sp,
-            lineHeight = 44.sp,
-            color = InkPrimary
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Text(
-            text = stringResource(R.string.hero_subtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = InkMuted,
-            lineHeight = 22.sp
-        )
-
-        Spacer(modifier = Modifier.height(18.dp))
-
-        Button(
-            onClick = onNewAgreementClick,
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = palette.primary,
-                contentColor = Color.White
-            ),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 13.dp),
-            elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .testTag("new_agreement_cta")
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Add,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.hero_cta),
-                fontFamily = TajawalFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp
-            )
+                Icon(painterResource(R.drawable.agreement_motto),
+                    contentDescription = stringResource(R.string.hero_motto),
+                    tint = Color(0xFFFFF8E9),
+                    modifier = Modifier.widthIn(max = 350.dp).fillMaxWidth().aspectRatio(6281f / 1530f))
+                Text(stringResource(R.string.hero_subtitle), color = Color.White,
+                    fontFamily = TajawalFontFamily, fontSize = 15.sp, lineHeight = 23.sp)
+                Button(onClick = onNewAgreementClick, shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFF3DC),
+                        contentColor = Color(0xFF142F2B)),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 13.dp),
+                    modifier = Modifier.minimumInteractiveComponentSize().testTag("new_agreement_cta")) {
+                    Icon(Icons.Rounded.Add, null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.hero_cta), fontFamily = TajawalFontFamily,
+                        fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (wide) HeroArt(modifier = Modifier.size(width = 270.dp, height = 210.dp))
         }
     }
 }
