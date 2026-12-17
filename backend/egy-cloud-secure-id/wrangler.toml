@@ -2,6 +2,7 @@ name = "egy-cloud-secure-id-staging"
 main = "src/index.js"
 compatibility_date = "2025-05-01"
 workers_dev = true
+preview_urls = false
 
 # Safe defaults target the isolated staging database (`(default)` on your staging Spark project)
 # and the isolated Android staging package (`com.aistudio.etafaqna.rqmxkp.staging`).

@@ -9,6 +9,25 @@ const STAGING_PACKAGE_NAME = "com.aistudio.etafaqna.rqmxkp.staging";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..", "..");
 
+export function validateStagingPreviewConfig(
+  configPath = path.join(__dirname, "..", "wrangler.toml")
+) {
+  const config = fs.readFileSync(configPath, "utf8");
+  // The checked-in config uses simple tables. Require both explicit boolean
+  // values (not inherited defaults, strings or duplicate assignments).
+  const parts = config.split(/^\s*\[([^\]\r\n]+)\]\s*(?:#[^\r\n]*)?$/m);
+  const stagingIndexes = parts.flatMap((part, index) =>
+    index % 2 === 1 && part.trim() === "env.staging" ? [index] : []
+  );
+  const disabled = (section) => {
+    const settings = section.match(/^\s*preview_urls\s*=.*$/gm) || [];
+    return settings.length === 1 && /^\s*preview_urls\s*=\s*false\s*(?:#.*)?$/.test(settings[0]);
+  };
+  if (!disabled(parts[0]) || stagingIndexes.length !== 1 || !disabled(parts[stagingIndexes[0] + 1])) {
+    throw new Error("STAGING_GUARD_FAILED: Set preview_urls = false explicitly in default and [env.staging] configuration.");
+  }
+}
+
 export function validateStagingIsolation({
   stagingProjectId,
   stagingDatabaseId,
@@ -79,6 +98,7 @@ export function validateStagingIsolation({
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const skipAndroidCheck = process.argv.includes("--skip-android");
   try {
+    validateStagingPreviewConfig();
     const out = validateStagingIsolation({
       stagingProjectId: process.env.STAGING_PROJECT_ID,
       stagingDatabaseId: process.env.STAGING_DATABASE_ID || "(default)",

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import worker from "../src/index.js";
 import { stagingPrivacyPage } from "../src/privacy.js";
 
-const env = { ENVIRONMENT: "staging", FIREBASE_PROJECT_ID: "etafaqna-staging" };
+const env = { ENVIRONMENT: "staging", FIREBASE_PROJECT_ID: "etafaqna-staging", FIREBASE_DATABASE_ID: "(default)", ANDROID_PACKAGE_NAME: "com.aistudio.etafaqna.rqmxkp.staging" };
 for (const path of ["/privacy", "/delete-account"]) {
   test(path + " is readable without signing in and offers a manual deletion request", async () => {
     const req = new Request("https://staging.example" + path);

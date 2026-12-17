@@ -27,8 +27,22 @@ function resolveStore(env) {
   return null;
 }
 
+// Prevent staging from opening a store against known production bindings.
+function isUnsafeStagingBinding(env) {
+  if (env.ENVIRONMENT !== "staging") return false;
+  return String(env.FIREBASE_PROJECT_ID || "").trim() === "gen-lang-client-0790708955" ||
+    String(env.FIREBASE_DATABASE_ID || "").trim() === "ai-studio-android-etafaqna-1cf41f7b-a86d-4141-8bcb-ff47bd517e1b" ||
+    String(env.ANDROID_PACKAGE_NAME || "").trim() !== "com.aistudio.etafaqna.rqmxkp.staging";
+}
+
 export default {
   async fetch(request, env = {}) {
+    if (isUnsafeStagingBinding(env)) {
+      return new Response(JSON.stringify({ error: "STAGING_ISOLATION_MISCONFIGURED" }), {
+        status: 503,
+        headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
     const url = new URL(request.url);
     const page = stagingPrivacyPage(request, env);
     if (page) return page;
